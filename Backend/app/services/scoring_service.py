@@ -14,11 +14,11 @@ class ScoringService:
     Service to calculate AutoGenPub+ Score
     
     Score Formula:
-    - H-Index contribution: 30%
-    - Citations per publication: 25%
-    - Publication count: 20%
-    - Recent activity (last 3 years): 15%
-    - Co-author diversity: 10%
+    - H-Index contribution: 40%
+    - Citations per publication: 20%
+    - Publication count: 23%
+    - Recent activity (last 3 years): 5%
+    - Co-author diversity: 12%
     
     Score range: 0-100
     """

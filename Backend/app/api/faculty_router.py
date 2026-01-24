@@ -4,23 +4,29 @@ Includes lightweight and comprehensive endpoints
 """
 
 import time
+import asyncio
 from datetime import datetime
-from typing import Optional
-from fastapi import APIRouter, Query, HTTPException, Path
+from typing import Optional, List
+from fastapi import APIRouter, Query, HTTPException, Path, Body
 
 from app.api.models import (
     QuickStatsResponse,
     KeyMetricsResponse,
     RecentActivityResponse,
     DashboardResponse,
+    BatchFacultyRequest,
+    BatchResponse,
+    BatchFacultyProfile,
     KeyMetric,
     SubjectAreaMetric,
     CollaborationNetwork,
     RecentPublication
 )
 from app.services.author_service import AuthorService
+from app.services.comparison_service import ComparisonService
 from app.repositories.scopus.search_repository import ScopusSearchRepository
-from app.repositories.gemini.gemini_repository import GeminiRepository
+from app.repositories.llm_factory import get_llm_repository
+from app.core.config import settings
 from app.core.logging_config import get_logger
 from app.core.exceptions import AuthorNotFoundError, GeminiQuotaExceededError
 
@@ -28,10 +34,10 @@ logger = get_logger(__name__)
 
 router = APIRouter(prefix="/faculty", tags=["Faculty"])
 
-# Service instances
+# Dependencies
 author_service = AuthorService()
 search_repo = ScopusSearchRepository()
-gemini_repo = GeminiRepository()
+llm_repo = get_llm_repository()
 
 
 @router.get("/{scopus_id}/stats", response_model=QuickStatsResponse)
@@ -247,6 +253,18 @@ async def get_recent_activity(
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
+@router.get("/search")
+async def search_authors(
+    name: str = Query(..., description="Author Name"),
+    affiliation: str = Query("gitam", description="Affiliation keyword")
+):
+    """
+    Search for authors by name and affiliation.
+    Returns raw list of Scopus matches.
+    """
+    results = await author_service.search_authors(name, affiliation)
+    return {"results": results}
+
 @router.get("/{scopus_id}", response_model=DashboardResponse)
 async def get_faculty_dashboard(
     scopus_id: str = Path(..., description="Scopus author ID"),
@@ -284,11 +302,11 @@ async def get_faculty_dashboard(
                     "publications": profile["publications"][:10],  # Top 10
                     "gitam_profile": None  # Would add GITAM data here
                 }
-                ai_summary = await gemini_repo.generate_faculty_summary(summary_data)
+                ai_summary = await llm_repo.generate_faculty_summary(summary_data)
             
             except GeminiQuotaExceededError:
                 warnings.append("AI summary unavailable: Quota exceeded")
-                ai_summary = gemini_repo.generate_basic_summary(summary_data)
+                ai_summary = llm_repo.generate_basic_summary(summary_data)
             
             except Exception as e:
                 logger.error(f"AI summary error: {e}")
@@ -309,3 +327,59 @@ async def get_faculty_dashboard(
     except Exception as e:
         logger.error(f"Dashboard error: {e}")
         raise HTTPException(status_code=500, detail="Internal server error")
+
+
+@router.post("/batch/details", response_model=BatchResponse)
+async def get_batch_faculty_details(
+    request: BatchFacultyRequest = Body(..., description="List of Scopus IDs")
+):
+    """
+    Get details for multiple faculty members (Batch Mode)
+    
+    **Performance:** Slower (sequential/limited concurrency)
+    **Optimization:** Uses specialized batch function (no publications fetch)
+    
+    **Behavior:**
+    - Processes list of IDs
+    - Ignores invalid/not found IDs (added to failed_ids)
+    - Returns minimal profile data for efficient reporting
+    """
+    start_time = time.time()
+    results = []
+    failed_ids = []
+    
+    logger.info(f"Batch request received for {len(request.scopus_ids)} IDs")
+    
+    # Process sequentially to avoid hitting rate limits instantly
+    for scopus_id in request.scopus_ids:
+        try:
+            # Clean ID
+            clean_id = scopus_id.strip()
+            if not clean_id:
+                continue
+                
+            # Fetch profile using NEW batch function
+            profile = await author_service.get_batch_profile_data(clean_id)
+            
+            # Convert to BatchFacultyProfile
+            batch_profile = BatchFacultyProfile(
+                author_info=profile["author_info"],
+                stats=profile["stats"],
+                subject_areas=profile["subject_areas"],
+                score=profile["score"],
+                metadata=profile["metadata"]
+            )
+            
+            results.append(batch_profile)
+            
+        except Exception as e:
+            logger.warning(f"Failed to fetch batch item {scopus_id}: {e}")
+            failed_ids.append(scopus_id)
+            
+    processing_time = int((time.time() - start_time) * 1000)
+    
+    return BatchResponse(
+        results=results,
+        failed_ids=failed_ids,
+        processing_time_ms=processing_time
+    )

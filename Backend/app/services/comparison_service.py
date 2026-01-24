@@ -8,7 +8,7 @@ from typing import Dict, Any, Optional, Tuple
 
 from app.services.author_service import AuthorService
 from app.services.scoring_service import ScoringService
-from app.repositories.gemini.gemini_repository import GeminiRepository
+from app.repositories.llm_factory import get_llm_repository
 from app.core.logging_config import get_logger
 from app.core.exceptions import AuthorNotFoundError, GeminiQuotaExceededError
 
@@ -24,11 +24,12 @@ class ComparisonService:
         self,
         author_service: Optional[AuthorService] = None,
         scoring_service: Optional[ScoringService] = None,
-        gemini_repo: Optional[GeminiRepository] = None
+        llm_repo = None  # Accept any LLM repository (OpenAI or Gemini)
     ):
         self.author_service = author_service or AuthorService()
         self.scoring_service = scoring_service or ScoringService()
-        self.gemini_repo = gemini_repo or GeminiRepository()
+        # Use LLM factory to get configured provider (OpenAI or Gemini)
+        self.llm_repo = llm_repo or get_llm_repository()
     
     async def compare_faculty(
         self,
@@ -124,7 +125,7 @@ class ComparisonService:
                     "score": profile2["score"]["score"]
                 }
                 
-                ai_summary = await self.gemini_repo.generate_comparison_summary(data1, data2)
+                ai_summary = await self.llm_repo.generate_comparison_summary(data1, data2)
                 comparison["ai_summary"] = ai_summary
                 
             except GeminiQuotaExceededError:

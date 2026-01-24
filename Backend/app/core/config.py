@@ -1,9 +1,10 @@
 """
-Configuration management using Pydantic Settings
-Loads configuration from environment variables and .env file
+Application configuration using Pydantic Settings
+Loads from environment variables and .env file
 """
 
 import os
+from pathlib import Path
 from typing import Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from functools import lru_cache
@@ -23,11 +24,21 @@ class Settings(BaseSettings):
     SCOPUS_TIMEOUT: int = 30
     SCOPUS_MAX_RETRIES: int = 3
     
+    # LLM Provider Selection
+    LLM_PROVIDER: str = "gemini"  # Options: gemini, openai
+    
     # Gemini API
     GEMINI_API_KEY: str
-    GEMINI_MODEL: str = "gemini-2.0-flash"
-    GEMINI_MAX_TOKENS: int = 950_000  # Safety margin (95% of 1M)
+    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MAX_TOKENS: int = 950_000
     GEMINI_TIMEOUT: int = 60
+    
+    # OpenAI API
+    OPENAI_API_KEY: Optional[str] = None
+    OPENAI_MODEL: str = "gpt-3.5-turbo"
+    OPENAI_MAX_TOKENS: int = 1500  # Max tokens for response generation
+    OPENAI_TEMPERATURE: float = 0.7  # Creativity level (0.0-1.0)
+    OPENAI_TIMEOUT: int = 60
     
     # Cache
     CACHE_DB_PATH: str = "cache.db"

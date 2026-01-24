@@ -175,7 +175,14 @@ async def root():
 # Startup event
 @app.on_event("startup")
 async def startup_event():
-    """Run on application startup"""
+    """Application startup event"""
+    logger.info("=" * 60)
+    logger.info(">> Loading configuration from .env file...")
+    logger.info(">> Environment variables refreshed")
+    logger.info(f">> Gemini Model: {settings.GEMINI_MODEL}")
+    logger.info(f">> Gemini API Key: {settings.GEMINI_API_KEY[:10]}..." if settings.GEMINI_API_KEY else ">> No Gemini API Key")
+    logger.info(f">> Scopus API Key: {settings.SCOPUS_API_KEY[:10]}..." if settings.SCOPUS_API_KEY else ">> No Scopus API Key")
+    logger.info("=" * 60)
     logger.info(f"Starting {settings.APP_NAME} v{settings.APP_VERSION}")
     logger.info(f"Docs available at: http://{settings.HOST}:{settings.PORT}/docs")
 

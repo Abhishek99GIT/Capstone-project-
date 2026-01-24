@@ -4,7 +4,7 @@ Handles fetching author profiles from Scopus API with retry logic and caching
 """
 
 import httpx
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 from tenacity import (
     retry,
     stop_after_attempt,
@@ -219,6 +219,62 @@ class ScopusAuthorRepository(BaseHTTPRepository):
         except Exception as e:
             logger.error(f"Error searching for author {name}: {e}")
             return None
+
+    async def search_authors_raw(
+        self,
+        name: str,
+        affiliation: str = "gitam",
+        limit: int = 10
+    ) -> List[Dict[str, Any]]:
+        """
+        Search for authors and return raw list of results
+        """
+        # Parse name into first and last
+        name_parts = name.strip().split()
+        if len(name_parts) >= 2:
+            last_name = name_parts[-1]
+            first_name = " ".join(name_parts[:-1])
+            # Broaden search: OR condition for affiliation to catch variants
+            query = f'AUTHLAST({last_name}) AND AUTHFIRST({first_name}) AND AFFIL({affiliation})'
+        else:
+            query = f'AUTHLAST({name}) OR AUTHFIRST({name}) AND AFFIL({affiliation})'
+        
+        url = "https://api.elsevier.com/content/search/author"
+        params = {
+            "query": query,
+            "count": limit,
+            "view": "STANDARD"
+        }
+        
+        try:
+            client = await self._get_client()
+            response = await client.get(url, headers=self.headers, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                entries = data.get("search-results", {}).get("entry", [])
+                
+                results = []
+                for entry in entries:
+                    affil = entry.get("affiliation-current", {})
+                    # Handle affiliation as list or dict
+                    affil_name = "Unknown"
+                    if isinstance(affil, list) and affil:
+                         affil_name = affil[0].get("affiliation-name", "Unknown")
+                    elif isinstance(affil, dict):
+                         affil_name = affil.get("affiliation-name", "Unknown")
+
+                    results.append({
+                        "scopus_id": entry.get("dc:identifier", "").replace("AUTHOR_ID:", ""),
+                        "name": entry.get("preferred-name", {}).get("surname", "") + ", " + entry.get("preferred-name", {}).get("given-name", ""),
+                        "affiliation": affil_name,
+                        "source": "scopus"
+                    })
+                return results
+            return []
+        except Exception as e:
+            logger.error(f"Error in raw search: {e}")
+            return []
     
     async def get_author_metrics(self, scopus_id: str) -> Optional[Dict[str, Any]]:
         """

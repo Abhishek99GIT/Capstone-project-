@@ -196,3 +196,24 @@ class HealthResponse(BaseModel):
     status: str
     services: Dict[str, ServiceStatus]
     uptime_seconds: int
+
+
+class BatchFacultyRequest(BaseModel):
+    """Request model for batch faculty details"""
+    scopus_ids: List[str]
+
+
+class BatchFacultyProfile(BaseModel):
+    """Lightweight faculty profile for batch reports"""
+    author_info: AuthorInfo
+    stats: Stats
+    subject_areas: List[SubjectArea]
+    score: ScoreData
+    metadata: Dict[str, Any]
+
+
+class BatchResponse(BaseModel):
+    """Response for /batch/details endpoint"""
+    results: List[BatchFacultyProfile]
+    failed_ids: List[str]
+    processing_time_ms: int

@@ -1,32 +1,54 @@
+"""
+GITAM Faculty Web Scraper
+Scrapes faculty profiles from GITAM University website
+"""
+
 import requests
 from bs4 import BeautifulSoup
-from selenium import webdriver
-from selenium.webdriver.chrome.options import Options
-from webdriver_manager.chrome import ChromeDriverManager
-from config import Config
 import time
-import re  # Added for dept regex
-from services.cache import Cache
-from utils.helpers import normalize_name, clean_text
+import re
 import base64
+
+# Optional selenium import (only needed for fallback scraping)
+try:
+    from selenium import webdriver
+    from selenium.webdriver.chrome.options import Options
+    from webdriver_manager.chrome import ChromeDriverManager
+    SELENIUM_AVAILABLE = True
+except ImportError:
+    SELENIUM_AVAILABLE = False
+
+from app.core.config import settings
+from app.repositories.cache.cache_repository import CacheRepository
+from app.utils.helpers import normalize_name, clean_text
+from app.core.logging_config import get_logger
+
+logger = get_logger(__name__)
+
 
 class GitamScraper:
     def __init__(self):
         self.session = requests.Session()
         self.session.headers.update({
-            "User-Agent": "AutoGenPub+/1.0 (+https://gitam.edu/capstone)"
+            "User-Agent": "AutoGenPub+/2.0 (+https://gitam.edu/capstone)"
         })
+        self.cache = CacheRepository()
 
     def _requests_scrape(self, url: str):
         try:
-            resp = self.session.get(url, timeout=Config.TIMEOUT)
+            resp = self.session.get(url, timeout=settings.GITAM_TIMEOUT)
             if resp.status_code == 200:
                 return self._parse_html(resp.text)
-        except:
-            pass
+        except Exception as e:
+            logger.error(f"Requests scrape failed for {url}: {e}")
         return None
 
     def _selenium_scrape(self, url: str):
+        """Selenium-based scraping (fallback when requests fail)"""
+        if not SELENIUM_AVAILABLE:
+            logger.warning("Selenium not available, skipping selenium scrape")
+            return None
+            
         options = Options()
         options.add_argument("--headless")
         options.add_argument("--no-sandbox")
@@ -36,7 +58,8 @@ class GitamScraper:
             time.sleep(3)
             html = driver.page_source
             return self._parse_html(html)
-        except:
+        except Exception as e:
+            logger.error(f"Selenium scrape failed for {url}: {e}")
             return None
         finally:
             driver.quit()
@@ -88,32 +111,52 @@ class GitamScraper:
             if resp.status_code == 200:
                 img_data = base64.b64encode(resp.content).decode('utf-8')
                 return f"data:image/jpeg;base64,{img_data}"  # Assume jpeg; fallback png
-        except:
-            pass
+        except Exception as e:
+            logger.error(f"Photo extraction failed: {e}")
         return ""
 
-    def scrape(self, faculty_name: str):
+    async def scrape(self, faculty_name: str):
+        """
+        Scrape GITAM faculty profile
+        
+        Args:
+            faculty_name: Full name of faculty member
+            
+        Returns:
+            Dict with faculty profile data or None if not found
+        """
         first, last = normalize_name(faculty_name)
-        # Try first-last
-        url = f"{Config.GITAM_BASE}/{first}-{last}"
-        cache = Cache(Config.CACHE_DB)
-        cached = cache.get(f"gitam_{first}_{last}")
+        
+        # Check cache first
+        cache_key = f"gitam_{first}_{last}"
+        cached = await self.cache.get(cache_key)
         if cached:
+            logger.info(f"Cache hit for GITAM profile: {faculty_name}")
             return cached
 
+        # Try first-last URL format
+        url = f"{settings.GITAM_BASE_URL}/{first}-{last}"
+        logger.info(f"Scraping GITAM profile: {url}")
+        
         data = self._requests_scrape(url)
         if not data:
             data = self._selenium_scrape(url)
 
         if data:
-            cache.set(f"gitam_{first}_{last}", data)
+            await self.cache.set(cache_key, data, ttl=settings.CACHE_TTL_SECONDS)
+            logger.info(f"Successfully scraped GITAM profile for {faculty_name}")
             return data
         
-        # Fallback: Try last-first
-        fallback_url = f"{Config.GITAM_BASE}/{last}-{first}"
+        # Fallback: Try last-first URL format
+        fallback_url = f"{settings.GITAM_BASE_URL}/{last}-{first}"
+        logger.info(f"Trying fallback URL: {fallback_url}")
+        
         data = self._requests_scrape(fallback_url)
         if data:
-            cache.set(f"gitam_{last}_{first}", data)
+            cache_key_fallback = f"gitam_{last}_{first}"
+            await self.cache.set(cache_key_fallback, data, ttl=settings.CACHE_TTL_SECONDS)
+            logger.info(f"Successfully scraped GITAM profile (fallback) for {faculty_name}")
             return data
         
+        logger.warning(f"GITAM profile not found for {faculty_name}")
         return None

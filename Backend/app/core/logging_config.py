@@ -26,9 +26,14 @@ def setup_logging():
     if logger.handlers:
         return logger
     
-    # Console handler
+    # Console handler with UTF-8 encoding for Windows
     console_handler = logging.StreamHandler()
     console_handler.setLevel(logging.INFO)
+    
+    # Set UTF-8 encoding to handle emoji characters on Windows
+    if hasattr(console_handler.stream, 'reconfigure'):
+        console_handler.stream.reconfigure(encoding='utf-8', errors='replace')
+    
     console_format = logging.Formatter(
         '%(levelname)s - %(name)s - %(message)s'
     )

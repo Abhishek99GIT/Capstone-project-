@@ -1,63 +1,27 @@
 """
-SQLite-based cache repository with async support
-Provides persistent caching with TTL support
+Simple in-memory cache repository
+Provides caching functionality for API responses
 """
 
-import aiosqlite
-import json
 import asyncio
+from typing import Any, Optional, Dict
 from datetime import datetime, timedelta
-from typing import Optional, Any
-from app.repositories.base import ICacheRepository
-from app.core.config import settings
+import json
+
 from app.core.logging_config import get_logger
-from app.core.exceptions import CacheError
 
 logger = get_logger(__name__)
 
 
-class CacheRepository(ICacheRepository):
+class CacheRepository:
     """
-    Async SQLite-based cache repository
-    Stores key-value pairs with optional TTL
+    Simple in-memory cache implementation
+    Thread-safe with asyncio locks
     """
     
-    def __init__(self, db_path: str = None):
-        self.db_path = db_path or settings.CACHE_DB_PATH
+    def __init__(self):
+        self._cache: Dict[str, Dict[str, Any]] = {}
         self._lock = asyncio.Lock()
-        self._initialized = False
-    
-    async def _init_db(self):
-        """Initialize database table if not exists"""
-        if self._initialized:
-            return
-        
-        async with self._lock:
-            if self._initialized:
-                return
-            
-            try:
-                async with aiosqlite.connect(self.db_path) as db:
-                    await db.execute("""
-                        CREATE TABLE IF NOT EXISTS cache (
-                            key TEXT PRIMARY KEY,
-                            value TEXT NOT NULL,
-                            created_at TEXT NOT NULL,
-                            expires_at TEXT
-                        )
-                    """)
-                    await db.execute("""
-                        CREATE INDEX IF NOT EXISTS idx_expires_at 
-                        ON cache(expires_at)
-                    """)
-                    await db.commit()
-                
-                self._initialized = True
-                logger.info(f"Cache database initialized at {self.db_path}")
-            
-            except Exception as e:
-                logger.error(f"Failed to initialize cache database: {e}")
-                raise CacheError(f"Database initialization failed: {e}")
     
     async def get(self, key: str) -> Optional[Any]:
         """
@@ -69,201 +33,78 @@ class CacheRepository(ICacheRepository):
         Returns:
             Cached value or None if not found/expired
         """
-        await self._init_db()
-        
-        try:
-            async with aiosqlite.connect(self.db_path) as db:
-                db.row_factory = aiosqlite.Row
-                async with db.execute(
-                    """
-                    SELECT value, expires_at FROM cache 
-                    WHERE key = ?
-                    """,
-                    (key,)
-                ) as cursor:
-                    row = await cursor.fetchone()
-                    
-                    if not row:
-                        logger.debug(f"Cache miss: {key}")
-                        return None
-                    
-                    # Check if expired
-                    if row['expires_at']:
-                        expires_at = datetime.fromisoformat(row['expires_at'])
-                        if datetime.now() > expires_at:
-                            logger.debug(f"Cache expired: {key}")
-                            # Delete expired entry
-                            await self.delete(key)
-                            return None
-                    
-                    # Deserialize value
-                    value = json.loads(row['value'])
-                    logger.debug(f"Cache hit: {key}")
-                    return value
-        
-        except Exception as e:
-            logger.error(f"Cache get error for key '{key}': {e}")
-            return None  # Don't fail if cache errors
+        async with self._lock:
+            if key not in self._cache:
+                return None
+            
+            entry = self._cache[key]
+            
+            # Check if expired
+            if entry["expires_at"] and datetime.now() > entry["expires_at"]:
+                del self._cache[key]
+                logger.debug(f"Cache expired for key: {key}")
+                return None
+            
+            logger.debug(f"Cache hit for key: {key}")
+            return entry["value"]
     
-    async def set(
-        self,
-        key: str,
-        value: Any,
-        ttl: Optional[int] = None
-    ) -> bool:
+    async def set(self, key: str, value: Any, ttl: Optional[int] = None):
         """
         Set value in cache
         
         Args:
             key: Cache key
-            value: Value to cache (must be JSON serializable)
-            ttl: Time to live in seconds (optional)
-        
-        Returns:
-            True if successful
+            value: Value to cache
+            ttl: Time to live in seconds (None for no expiration)
         """
-        await self._init_db()
-        
-        try:
-            # Serialize value
-            value_json = json.dumps(value)
-            
-            # Calculate expiration
-            created_at = datetime.now().isoformat()
+        async with self._lock:
             expires_at = None
             if ttl:
-                expires_at = (datetime.now() + timedelta(seconds=ttl)).isoformat()
+                expires_at = datetime.now() + timedelta(seconds=ttl)
             
-            async with aiosqlite.connect(self.db_path) as db:
-                await db.execute(
-                    """
-                    INSERT OR REPLACE INTO cache (key, value, created_at, expires_at)
-                    VALUES (?, ?, ?, ?)
-                    """,
-                    (key, value_json, created_at, expires_at)
-                )
-                await db.commit()
+            self._cache[key] = {
+                "value": value,
+                "expires_at": expires_at,
+                "created_at": datetime.now()
+            }
             
-            logger.debug(f"Cache set: {key} (TTL: {ttl}s)")
-            return True
-        
-        except Exception as e:
-            logger.error(f"Cache set error for key '{key}': {e}")
-            return False  # Don't fail if cache errors
+            logger.debug(f"Cached key: {key}, TTL: {ttl}s")
     
-    async def delete(self, key: str) -> bool:
-        """Delete value from cache"""
-        await self._init_db()
-        
-        try:
-            async with aiosqlite.connect(self.db_path) as db:
-                await db.execute("DELETE FROM cache WHERE key = ?", (key,))
-                await db.commit()
-            
-            logger.debug(f"Cache delete: {key}")
-            return True
-        
-        except Exception as e:
-            logger.error(f"Cache delete error for key '{key}': {e}")
-            return False
-    
-    async def exists(self, key: str) -> bool:
-        """Check if key exists and is not expired"""
-        value = await self.get(key)
-        return value is not None
-    
-    async def clear(self, pattern: Optional[str] = None) -> int:
+    async def delete(self, key: str):
         """
-        Clear cache entries
+        Delete key from cache
         
         Args:
-            pattern: SQL LIKE pattern (e.g., 'scopus_%')
-                    If None, clears all entries
+            key: Cache key
+        """
+        async with self._lock:
+            if key in self._cache:
+                del self._cache[key]
+                logger.debug(f"Deleted cache key: {key}")
+    
+    async def clear(self):
+        """Clear all cache entries"""
+        async with self._lock:
+            count = len(self._cache)
+            self._cache.clear()
+            logger.info(f"Cleared {count} cache entries")
+    
+    async def get_stats(self) -> Dict[str, Any]:
+        """
+        Get cache statistics
         
         Returns:
-            Number of entries deleted
+            Dict with cache stats
         """
-        await self._init_db()
-        
-        try:
-            async with aiosqlite.connect(self.db_path) as db:
-                if pattern:
-                    cursor = await db.execute(
-                        "DELETE FROM cache WHERE key LIKE ?",
-                        (pattern,)
-                    )
-                else:
-                    cursor = await db.execute("DELETE FROM cache")
-                
-                count = cursor.rowcount
-                await db.commit()
+        async with self._lock:
+            total = len(self._cache)
+            expired = sum(
+                1 for entry in self._cache.values()
+                if entry["expires_at"] and datetime.now() > entry["expires_at"]
+            )
             
-            logger.info(f"Cache cleared: {count} entries (pattern: {pattern})")
-            return count
-        
-        except Exception as e:
-            logger.error(f"Cache clear error: {e}")
-            return 0
-    
-    async def cleanup_expired(self) -> int:
-        """
-        Remove all expired entries
-        
-        Returns:
-            Number of entries removed
-        """
-        await self._init_db()
-        
-        try:
-            async with aiosqlite.connect(self.db_path) as db:
-                cursor = await db.execute(
-                    """
-                    DELETE FROM cache 
-                    WHERE expires_at IS NOT NULL 
-                    AND expires_at < ?
-                    """,
-                    (datetime.now().isoformat(),)
-                )
-                count = cursor.rowcount
-                await db.commit()
-            
-            if count > 0:
-                logger.info(f"Cleaned up {count} expired cache entries")
-            
-            return count
-        
-        except Exception as e:
-            logger.error(f"Cache cleanup error: {e}")
-            return 0
-    
-    async def get_stats(self) -> dict:
-        """Get cache statistics"""
-        await self._init_db()
-        
-        try:
-            async with aiosqlite.connect(self.db_path) as db:
-                # Total entries
-                async with db.execute("SELECT COUNT(*) FROM cache") as cursor:
-                    total = (await cursor.fetchone())[0]
-                
-                # Expired entries
-                async with db.execute(
-                    """
-                    SELECT COUNT(*) FROM cache 
-                    WHERE expires_at IS NOT NULL 
-                    AND expires_at < ?
-                    """,
-                    (datetime.now().isoformat(),)
-                ) as cursor:
-                    expired = (await cursor.fetchone())[0]
-                
-                return {
-                    "total_entries": total,
-                    "expired_entries": expired,
-                    "active_entries": total - expired,
-                    "db_path": self.db_path
-                }
-        
-        except Exception as e:
-            logger.error(f"Cache stats error: {e}")
-            return {"error": str(e)}
+            return {
+                "total_entries": total,
+                "expired_entries": expired,
+                "active_entries": total - expired
+            }

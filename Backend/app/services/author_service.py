@@ -199,7 +199,114 @@ class AuthorService:
         logger.info(f"Profile complete for {author_info['name']} - {len(processed_pubs)} publications, score: {score_data['score']}")
         
         return profile_data
+
+    async def get_batch_profile_data(self, scopus_id: str) -> Dict[str, Any]:
+        """
+        Get lightweight profile correctly for batch mode (No publications fetch)
+        """
+        logger.info(f"Fetching batch profile for author {scopus_id}")
+
+        author_data = await self.author_repo.get_author_by_id(scopus_id)
+        
+        if not author_data:
+             raise AuthorNotFoundError(f"Author {scopus_id} not found")
+
+        # Reuse internal logic or duplicate extraction?
+        # For safety/speed, I'll duplicate the extraction logic here to avoid messing with existing flow
+        # as per user request to "make new functions"
+        
+        coredata = author_data.get("coredata", {})
+        profile = author_data.get("author-profile", {})
+        preferred_name = profile.get("preferred-name", {})
+        
+        author_info = {
+            "scopus_id": scopus_id,
+            "name": f"{preferred_name.get('given-name', '')} {preferred_name.get('surname', '')}".strip(),
+            "given_name": preferred_name.get('given-name', 'N/A'),
+            "surname": preferred_name.get('surname', 'N/A'),
+            "orcid": coredata.get("orcid", None),
+            "affiliation_current": profile.get("affiliation-current", {}).get("affiliation", {}).get("ip-doc", {}).get("afdispname", "N/A")
+        }
+
+        # Stats
+        h_index = 0
+        if "h-index" in author_data:
+             h_index = int(author_data.get("h-index", 0) or 0)
+        elif "h-index" in profile:
+             h_data = profile.get("h-index", {})
+             if isinstance(h_data, dict): h_index = int(h_data.get("$", 0) or 0)
+
+        coauthor_count = 0
+        if "coauthor-count" in author_data:
+             coauthor_count = int(author_data.get("coauthor-count", 0) or 0)
+        elif "coauthor-count" in profile:
+             c_data = profile.get("coauthor-count", {})
+             if isinstance(c_data, dict): coauthor_count = int(c_data.get("$", 0) or 0)
+
+        stats = {
+            "h_index": h_index,
+            "citation_count": int(coredata.get("citation-count", 0) or 0),
+            "document_count": int(coredata.get("document-count", 0) or 0),
+            "coauthor_count": coauthor_count,
+            "publication_range": {
+                "start": profile.get("publication-range", {}).get("@start", "N/A"),
+                "end": profile.get("publication-range", {}).get("@end", "N/A")
+            }
+        }
+
+        # Subject Areas
+        subject_areas_data = []
+        if "subject-areas" in author_data:
+             root_subj = author_data.get("subject-areas", {})
+             if isinstance(root_subj, dict): subject_areas_data = root_subj.get("subject-area", [])
+        elif "subject-areas" in profile:
+             profile_subj = profile.get("subject-areas", {})
+             if isinstance(profile_subj, dict): subject_areas_data = profile_subj.get("subject-area", [])
+        
+        if isinstance(subject_areas_data, dict): subject_areas_data = [subject_areas_data]
+
+        subject_areas = [
+            {
+                "area": area.get("$", "N/A"),
+                "abbrev": area.get("@abbrev", "N/A"),
+                "frequency": int(area.get("@frequency", 0))
+            }
+            for area in subject_areas_data[:5]
+        ]
+
+        # Score - Approximate (Assume 0 recent if we don't fetch)
+        # To make it slightly better, if end year is current year, assume at least 1?
+        # For now, strict 0 to be safe on API limits
+        recent_pubs = 0 
+        
+        score_data = self.scoring_service.calculate_score(
+            h_index=stats["h_index"],
+            total_citations=stats["citation_count"],
+            total_publications=stats["document_count"],
+            recent_publications=recent_pubs,
+            total_coauthors=stats["coauthor_count"]
+        )
+
+        return {
+            "author_info": author_info,
+            "stats": stats,
+            "subject_areas": subject_areas,
+            "score": score_data,
+            "metadata": {
+                "fetched_at": datetime.now().isoformat(),
+                "publication_count": stats["document_count"], # from coredata
+                "recent_publication_count": recent_pubs 
+            }
+        }
     
+    async def get_author_profile_by_id(self, scopus_id: str) -> Dict[str, Any]:
+        """Get processed profile by ID (alias)"""
+        return await self.get_author_profile(scopus_id)
+
+    async def search_authors(self, name: str, affiliation: str = "gitam") -> List[Dict[str, Any]]:
+        """Search authors by name/affiliation and return raw list"""
+        return await self.author_repo.search_authors_raw(name, affiliation)
+
     async def get_author_stats_quick(self, scopus_id: str) -> Dict[str, Any]:
         """
         Get author stats without full publications (lightweight for UI)
