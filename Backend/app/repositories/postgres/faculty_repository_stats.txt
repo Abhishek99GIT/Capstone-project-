@@ -1,0 +1,29 @@
+    async def get_faculty_stats(self) -> Dict[str, Any]:
+        """
+        Get faculty statistics
+        
+        Returns:
+            Dict with total counts and breakdowns by department
+        """
+        query = """
+        SELECT 
+            COUNT(*) as total_faculty,
+            COUNT(CASE WHEN department = 'CSE' THEN 1 END) as cse_count,
+            COUNT(CASE WHEN department = 'ECE' THEN 1 END) as ece_count,
+            COUNT(CASE WHEN department = 'MECH' THEN 1 END) as mech_count,
+            COUNT(CASE WHEN is_active = true THEN 1 END) as active_count
+        FROM faculty
+        """
+        
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(query)
+            
+            return {
+                "total_faculty": row['total_faculty'],
+                "active_faculty": row['active_count'],
+                "by_department": {
+                    "CSE": row['cse_count'],
+                    "ECE": row['ece_count'],
+                    "MECH": row['mech_count']
+                }
+            }

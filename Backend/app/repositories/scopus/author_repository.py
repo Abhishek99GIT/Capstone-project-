@@ -17,6 +17,7 @@ from app.repositories.cache.cache_repository import CacheRepository
 from app.core.config import settings
 from app.core.constants import ScopusViews, ScopusEndpoints, CacheKeys
 from app.core.logging_config import get_logger
+from app.core.rate_limiter import rate_limiter
 from app.core.exceptions import (
     AuthorNotFoundError,
     QuotaExceededError,
@@ -85,7 +86,9 @@ class ScopusAuthorRepository(BaseHTTPRepository):
             client = await self._get_client()
             logger.info(f"Fetching author {scopus_id} from Scopus (view: {view})")
             
-            response = await client.get(url, headers=self.headers, params=params)
+            # Use rate limiter to ensure sequential API calls
+            async with rate_limiter.scopus_call():
+                response = await client.get(url, headers=self.headers, params=params)
             
             # Handle different HTTP status codes
             if response.status_code == 200:
@@ -192,7 +195,9 @@ class ScopusAuthorRepository(BaseHTTPRepository):
             logger.info(f"Searching for author: {name} at {affiliation}")
             logger.debug(f"Search query: {query}")
             
-            response = await client.get(url, headers=self.headers, params=params)
+            # Use rate limiter to ensure sequential API calls
+            async with rate_limiter.scopus_call():
+                response = await client.get(url, headers=self.headers, params=params)
             
             if response.status_code == 200:
                 data = response.json()
@@ -248,7 +253,10 @@ class ScopusAuthorRepository(BaseHTTPRepository):
         
         try:
             client = await self._get_client()
-            response = await client.get(url, headers=self.headers, params=params)
+            
+            # Use rate limiter to ensure sequential API calls
+            async with rate_limiter.scopus_call():
+                response = await client.get(url, headers=self.headers, params=params)
             
             if response.status_code == 200:
                 data = response.json()

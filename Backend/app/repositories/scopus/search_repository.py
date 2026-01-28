@@ -12,6 +12,7 @@ from app.repositories.cache.cache_repository import CacheRepository
 from app.core.config import settings
 from app.core.constants import ScopusViews, ScopusEndpoints, Limits, CacheKeys
 from app.core.logging_config import get_logger
+from app.core.rate_limiter import rate_limiter
 from app.core.exceptions import (
     InvalidQueryError,
     QuotaExceededError,
@@ -92,7 +93,9 @@ class ScopusSearchRepository(BaseHTTPRepository):
             client = await self._get_client()
             logger.info(f"Searching publications: query='{query[:50]}...', count={count}, start={start}")
             
-            response = await client.get(url, headers=self.headers, params=params)
+            # Use rate limiter to ensure sequential API calls
+            async with rate_limiter.scopus_call():
+                response = await client.get(url, headers=self.headers, params=params)
             
             if response.status_code == 200:
                 data = response.json()

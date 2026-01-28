@@ -13,6 +13,7 @@ from app.repositories.cache.cache_repository import CacheRepository
 from app.core.config import settings
 from app.core.constants import CacheKeys, Limits
 from app.core.logging_config import get_logger
+from app.core.rate_limiter import rate_limiter
 from app.core.exceptions import (
     GeminiAPIError,
     GeminiQuotaExceededError,
@@ -265,16 +266,18 @@ Be objective and professional.
                     if token_count > self.max_tokens:
                         raise TokenLimitExceededError(token_count, self.max_tokens)
                 
-                # Generate summary using new API
+                # Generate summary using new API with rate limiting
                 logger.info(f"🔥 SENDING GEMINI REQUEST - Faculty Summary for {author_name}")
                 logger.debug(f"Model: {self.model_name}, Token count: {token_count}")
                 
-                # Wrap synchronous call in asyncio.to_thread to avoid blocking event loop
-                response = await asyncio.to_thread(
-                    self.client.models.generate_content,
-                    model=self.model_name,
-                    contents=prompt
-                )
+                # Wrap with rate limiter to ensure sequential API calls
+                async with rate_limiter.gemini_call():
+                    # Wrap synchronous call in asyncio.to_thread to avoid blocking event loop
+                    response = await asyncio.to_thread(
+                        self.client.models.generate_content,
+                        model=self.model_name,
+                        contents=prompt
+                    )
                 
                 summary = response.text.strip()
                 
@@ -355,12 +358,14 @@ Be objective and professional.
                 
                 logger.info(f"🔥 SENDING GEMINI REQUEST - Comparison: {name1} vs {name2}")
                 
-                # Wrap synchronous call in asyncio.to_thread
-                response = await asyncio.to_thread(
-                    self.client.models.generate_content,
-                    model=self.model_name,
-                    contents=prompt
-                )
+                # Wrap with rate limiter to ensure sequential API calls
+                async with rate_limiter.gemini_call():
+                    # Wrap synchronous call in asyncio.to_thread
+                    response = await asyncio.to_thread(
+                        self.client.models.generate_content,
+                        model=self.model_name,
+                        contents=prompt
+                    )
                 
                 summary = response.text.strip()
                 

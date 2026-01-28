@@ -115,9 +115,13 @@ class ScoringService:
         
         logger.info(f"Calculated score: {final_score}/100 (Grade: {grade})")
         
+        # Determine category based on grade
+        category = self._get_category(grade)
+        
         return {
             "score": final_score,
             "grade": grade,
+            "category": category,
             "breakdown": breakdown,
             "metrics": {
                 "h_index": h_index,
@@ -128,6 +132,19 @@ class ScoringService:
                 "total_coauthors": total_coauthors
             }
         }
+    
+    def _get_category(self, grade: str) -> str:
+        """Get research category based on grade"""
+        if grade in ["A+", "A"]:
+            return "Exceptional Researcher"
+        elif grade in ["A-", "B+"]:
+            return "Outstanding Researcher"
+        elif grade in ["B", "B-"]:
+            return "Established Researcher"
+        elif grade in ["C+", "C"]:
+            return "Emerging Researcher"
+        else:
+            return "Early Career Researcher"
     
     def _get_grade(self, score: int) -> str:
         """

@@ -62,6 +62,13 @@ class Settings(BaseSettings):
     PORT: int = 8000
     RELOAD: bool = False
     
+    # PostgreSQL Database
+    POSTGRES_HOST: str = "localhost"
+    POSTGRES_PORT: int = 5432
+    POSTGRES_DB: str = "autogenpub_db"
+    POSTGRES_USER: str = "postgres"
+    POSTGRES_PASSWORD: str = "postgres"
+    
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

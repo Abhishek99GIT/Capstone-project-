@@ -20,6 +20,9 @@ from app.core.exceptions import (
 from app.api.faculty_router import router as faculty_router
 from app.api.search_router import router as search_router
 from app.api.health_router import router as health_router
+from app.api.department_router import router as department_router
+from app.api.history_router import router as history_router
+from app.api.admin_router import router as admin_router
 
 # Setup logging
 setup_logging()
@@ -149,6 +152,9 @@ async def general_exception_handler(request: Request, exc: Exception):
 app.include_router(health_router, prefix="/api/v1")
 app.include_router(search_router, prefix="/api/v1")
 app.include_router(faculty_router, prefix="/api/v1")
+app.include_router(department_router, prefix="/api/v1")
+app.include_router(history_router, prefix="/api/v1")
+app.include_router(admin_router, prefix="/api/v1")
 
 
 # Root endpoint
@@ -175,20 +181,33 @@ async def root():
 # Startup event
 @app.on_event("startup")
 async def startup_event():
-    """Application startup event"""
-    logger.info("=" * 60)
-    logger.info(">> Loading configuration from .env file...")
-    logger.info(">> Environment variables refreshed")
-    logger.info(f">> Gemini Model: {settings.GEMINI_MODEL}")
-    logger.info(f">> Gemini API Key: {settings.GEMINI_API_KEY[:10]}..." if settings.GEMINI_API_KEY else ">> No Gemini API Key")
-    logger.info(f">> Scopus API Key: {settings.SCOPUS_API_KEY[:10]}..." if settings.SCOPUS_API_KEY else ">> No Scopus API Key")
-    logger.info("=" * 60)
-    logger.info(f"Starting {settings.APP_NAME} v{settings.APP_VERSION}")
-    logger.info(f"Docs available at: http://{settings.HOST}:{settings.PORT}/docs")
+    """Application startup initialization"""
+    logger.info("Starting AutoGenPub+ Pro API server...")
+    logger.info(f"LLM Provider: {settings.LLM_PROVIDER}")
+    logger.info(f"Model: {settings.GEMINI_MODEL if settings.LLM_PROVIDER == 'gemini' else settings.OPENAI_MODEL}")
+    logger.info("Server ready to accept requests")
+    
+    # Initialize PostgreSQL connection pool
+    try:
+        from app.core import database as db
+        await db.create_pool()
+        logger.info("PostgreSQL connection pool initialized")
+    except Exception as e:
+        logger.error(f"Failed to initialize PostgreSQL pool: {e}")
+        logger.warning("PostgreSQL features will be unavailable")
 
 
-# Shutdown event
 @app.on_event("shutdown")
 async def shutdown_event():
-    """Run on application shutdown"""
-    logger.info("Shutting down application")
+    """Application shutdown cleanup"""
+    logger.info("Shutting down AutoGenPub+ Pro API server...")
+    
+    # Close PostgreSQL connection pool
+    try:
+        from app.core import database as db
+        await db.close_pool()
+        logger.info("PostgreSQL connection pool closed")
+    except Exception as e:
+        logger.error(f"Error closing PostgreSQL pool: {e}")
+    
+    logger.info("Server shutdown complete")
