@@ -246,7 +246,8 @@ Be objective and professional.
                     logger.info(f"Cache hit after lock for Gemini summary: {author_name}")
                     return cached
             
-            logger.info(f"🔒 LOCK ACQUIRED - Proceeding with Gemini request for {author_name}")
+            
+            logger.info(f"[LOCK ACQUIRED] Proceeding with Gemini request for {author_name}")
             
             try:
                 # Build prompt
@@ -267,7 +268,7 @@ Be objective and professional.
                         raise TokenLimitExceededError(token_count, self.max_tokens)
                 
                 # Generate summary using new API with rate limiting
-                logger.info(f"🔥 SENDING GEMINI REQUEST - Faculty Summary for {author_name}")
+                logger.info(f"[SENDING REQUEST] Faculty Summary for {author_name}")
                 logger.debug(f"Model: {self.model_name}, Token count: {token_count}")
                 
                 # Wrap with rate limiter to ensure sequential API calls
@@ -281,7 +282,7 @@ Be objective and professional.
                 
                 summary = response.text.strip()
                 
-                logger.info(f"✅ GEMINI RESPONSE RECEIVED - Generated summary ({len(summary)} chars)")
+                logger.info(f"[RESPONSE RECEIVED] Generated summary ({len(summary)} chars)")
                 
                 # Cache result (longer TTL for AI summaries)
                 if use_cache and summary:
@@ -351,12 +352,13 @@ Be objective and professional.
                     logger.info("Cache hit after lock for Gemini comparison")
                     return cached
             
-            logger.info(f"🔒 LOCK ACQUIRED - Proceeding with Gemini comparison for {name1} vs {name2}")
+            
+            logger.info(f"[LOCK ACQUIRED] Proceeding with Gemini comparison for {name1} vs {name2}")
             
             try:
                 prompt = self._build_comparison_prompt(data1, data2)
                 
-                logger.info(f"🔥 SENDING GEMINI REQUEST - Comparison: {name1} vs {name2}")
+                logger.info(f"[SENDING REQUEST] Comparison: {name1} vs {name2}")
                 
                 # Wrap with rate limiter to ensure sequential API calls
                 async with rate_limiter.gemini_call():
@@ -369,7 +371,7 @@ Be objective and professional.
                 
                 summary = response.text.strip()
                 
-                logger.info(f"✅ GEMINI RESPONSE RECEIVED - Comparison summary ({len(summary)} chars)")
+                logger.info(f"[RESPONSE RECEIVED] Comparison summary ({len(summary)} chars)")
                 
                 # Cache result
                 if use_cache and summary:

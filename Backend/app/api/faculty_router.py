@@ -20,7 +20,8 @@ from app.api.models import (
     KeyMetric,
     SubjectAreaMetric,
     CollaborationNetwork,
-    RecentPublication
+    RecentPublication,
+    QuartileData
 )
 from app.services.author_service import AuthorService
 from app.services.comparison_service import ComparisonService
@@ -34,10 +35,13 @@ logger = get_logger(__name__)
 
 router = APIRouter(prefix="/faculty", tags=["Faculty"])
 
+from app.repositories.postgres.faculty_repository import FacultyRepository
+
 # Dependencies
 author_service = AuthorService()
 search_repo = ScopusSearchRepository()
 llm_repo = get_llm_repository()
+faculty_repo = FacultyRepository()
 
 
 @router.get("/{scopus_id}/stats", response_model=QuickStatsResponse)
@@ -268,13 +272,19 @@ async def search_authors(
 @router.get("/{scopus_id}", response_model=DashboardResponse)
 async def get_faculty_dashboard(
     scopus_id: str = Path(..., description="Scopus author ID"),
+    include_abstracts: bool = Query(True, description="Include publication abstracts"),
     include_ai: bool = Query(True, description="Include AI summary"),
-    include_abstracts: bool = Query(True, description="Include publication abstracts")
+    refresh: bool = Query(False, description="Force refresh from Scopus")
 ):
     """
-    Get comprehensive faculty dashboard (HEAVY - full profile)
+    Get comprehensive faculty dashboard
     
-    **Performance:** ⚠️ Slow (3-5 seconds) - fetches everything
+    **Features:**
+    - Full profile stats & info
+    - Publication list with abstracts
+    - Quartile data
+    - AI-generated summary (optional)
+    - Offline support (DB Cache)
     
     **Use cases:**
     - Full faculty profile page
@@ -284,13 +294,26 @@ async def get_faculty_dashboard(
     warnings = []
     
     try:
-        logger.info(f"Dashboard requested for {scopus_id}")
+        logger.info(f"Dashboard requested for {scopus_id} (refresh={refresh})")
         
-        # Get full profile
-        profile = await author_service.get_author_profile(
-            scopus_id,
-            include_abstracts=include_abstracts
-        )
+        # Try to get from Database first (Offline/History access)
+        # Skip DB check if refresh=True
+        profile = None
+        if not refresh:
+            profile = await faculty_repo.get_complete_profile(scopus_id)
+        
+        if profile:
+            logger.info(f"Serving profile for {scopus_id} from DATABASE")
+        else:
+            logger.info(f"Fetching profile for {scopus_id} from SCOPUS")
+            # Get full profile from Scopus
+            profile = await author_service.get_author_profile(
+                scopus_id,
+                include_abstracts=include_abstracts
+            )
+            
+            # Save to DB in background (Sync)
+            asyncio.create_task(faculty_repo.save_complete_profile(profile))
         
         # Generate AI summary
         ai_summary = None
@@ -312,6 +335,59 @@ async def get_faculty_dashboard(
                 logger.error(f"AI summary error: {e}")
                 warnings.append("AI summary generation failed")
         
+        # Fetch quartile data
+        # If serving from DB, the metrics logic below works.
+        # If serving from Scopus (first load), we might not have metrics in DB yet (saved in background).
+        # So we should calculate quartiles from publications if DB fetch fails or returns zeros.
+        
+        quartile_data = None
+        try:
+            from app.core.database import get_pool
+            pool = await get_pool()
+            async with pool.acquire() as conn:
+                row = await conn.fetchrow("""
+                    SELECT fm.q1_count, fm.q2_count, fm.q3_count, fm.q4_count
+                    FROM faculty_metrics fm
+                    JOIN faculty f ON fm.faculty_id = f.id
+                    WHERE f.scopus_id = $1
+                """, scopus_id)
+                if row and (row['q1_count'] or row['q2_count'] or row['q3_count'] or row['q4_count']):
+                    quartile_data = QuartileData(
+                        q1=row['q1_count'] or 0,
+                        q2=row['q2_count'] or 0,
+                        q3=row['q3_count'] or 0,
+                        q4=row['q4_count'] or 0
+                    )
+        except Exception as e:
+            logger.warning(f"Could not fetch quartile data from DB: {e}")
+            
+        # Fallback: Calculate from profile publications if DB data missing
+        if not quartile_data and profile.get("publications"):
+            q1 = q2 = q3 = q4 = 0
+            for pub in profile["publications"]:
+                q = pub.get("quartile")
+                if q == "Q1": q1 += 1
+                elif q == "Q2": q2 += 1
+                elif q == "Q3": q3 += 1
+                elif q == "Q4": q4 += 1
+            
+            if q1+q2+q3+q4 > 0:
+                quartile_data = QuartileData(q1=q1, q2=q2, q3=q3, q4=q4)
+        
+        # Log profile view to search history (fire-and-forget, safe)
+        try:
+            from app.repositories.postgres.search_history_repository import SearchHistoryRepository
+            history_repo = SearchHistoryRepository()
+            asyncio.create_task(
+                history_repo.log_search(
+                    search_type="faculty_profile",
+                    scopus_id=scopus_id,
+                    metadata={"name": profile["author_info"]["name"]}
+                )
+            )
+        except Exception as e:
+            logger.warning(f"Could not log profile view: {e}")
+        
         # Calculate processing time
         processing_time = int((time.time() - start_time) * 1000)
         
@@ -319,7 +395,8 @@ async def get_faculty_dashboard(
             **profile,
             ai_summary=ai_summary,
             warnings=warnings,
-            processing_time_ms=processing_time
+            processing_time_ms=processing_time,
+            quartile_data=quartile_data
         )
     
     except AuthorNotFoundError:

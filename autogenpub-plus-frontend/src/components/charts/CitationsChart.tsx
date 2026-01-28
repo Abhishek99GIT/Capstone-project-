@@ -39,7 +39,7 @@ export function CitationsChart({ data, title = "Citations Growth" }: CitationsCh
         <div className="h-[300px] w-full">
           {sortedData.length > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={sortedData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+              <AreaChart data={sortedData} margin={{ top: 10, right: 30, left: 0, bottom: 20 }}>
                 <defs>
                   <linearGradient id="colorCitations" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="var(--color-accent-500)" stopOpacity={0.3}/>

@@ -24,6 +24,7 @@ class SearchHistoryItem(BaseModel):
     search_query: Optional[str]
     scopus_id: Optional[str]
     searched_at: datetime
+    metadata: Optional[dict] = None  # Contains faculty name for sidebar display
 
 
 class SearchStats(BaseModel):

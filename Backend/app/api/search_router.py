@@ -47,15 +47,18 @@ async def search_by_name(
         # Get basic info
         stats = await author_service.get_author_stats_quick(scopus_id)
         
-        # Log search history (fire-and-forget - zero latency)
-        # TODO: Fix search history logging
-        # asyncio.create_task(
-        #     search_history_repo.log_search(
-        #         search_type="name",
-        #         search_query=name,
-        #         scopus_id=scopus_id
-        #     )
-        # )
+        # Log search to history (fire-and-forget, safe - won't block or crash)
+        try:
+            asyncio.create_task(
+                search_history_repo.log_search(
+                    search_type="search_query",
+                    search_query=name,
+                    scopus_id=scopus_id,
+                    metadata={"name": stats.get("name", name), "affiliation": affiliation}
+                )
+            )
+        except Exception as e:
+            logger.warning(f"Could not log search: {e}")
         
         # Build result
         result = SearchResultItem(**stats)
@@ -108,6 +111,22 @@ async def compare_faculty(
         
         elapsed = time.time() - start_time
         logger.info(f"Comparison complete in {elapsed:.2f}s. Leader: {result['comparison']['leader']}")
+        
+        # Log comparison to history (fire-and-forget, safe)
+        try:
+            asyncio.create_task(
+                search_history_repo.log_search(
+                    search_type="compare",
+                    metadata={
+                        "faculty1_id": faculty1_id,
+                        "faculty2_id": faculty2_id,
+                        "faculty1_name": result.get('faculty1', {}).get('author_info', {}).get('name', 'Unknown'),
+                        "faculty2_name": result.get('faculty2', {}).get('author_info', {}).get('name', 'Unknown')
+                    }
+                )
+            )
+        except Exception as e:
+            logger.warning(f"Could not log comparison: {e}")
         
         return result
         

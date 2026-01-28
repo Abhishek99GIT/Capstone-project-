@@ -1,10 +1,10 @@
 // src/components/dashboard/FacultyDetail.tsx
-import type { GitamProfile, FacultyStats, FacultySummary } from '@/types'  // Fixed: full types
+import type { GitamProfile, FacultyStats, LegacySummary } from '@/types'
 
 interface FacultyDetailProps {
   gitam: GitamProfile | null
   stats: FacultyStats
-  summary: FacultySummary
+  summary: LegacySummary
 }
 
 export const FacultyDetail = ({ gitam, summary }: FacultyDetailProps) => (
@@ -37,7 +37,7 @@ export const FacultyDetail = ({ gitam, summary }: FacultyDetailProps) => (
       </p>
       <h3 className="text-lg font-semibold text-primary">Key Fields</h3>
       <div className="flex flex-wrap gap-2">
-        {(summary.subjects || '').split(',').map((field: string, i: number) => (
+        {(summary?.subjects || '').split(',').map((field: string, i: number) => (
           field.trim() ? (
             <span key={i} className="px-3 py-1 bg-primary/10 text-primary text-sm rounded-full">
               {field.trim()}

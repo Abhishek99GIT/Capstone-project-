@@ -1,17 +1,19 @@
+
 // src/pages/FacultyProfile.tsx
 import { useEffect, useState, useMemo } from 'react'
 import { useParams, Link, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Loader2, BookOpen, TrendingUp, Star, Users, Award, ChevronDown, Tag, FileSpreadsheet } from 'lucide-react'
+import { ArrowLeft, Loader2, BookOpen, TrendingUp, Star, Users, Award, ChevronDown, Tag, FileSpreadsheet, Zap, RefreshCw } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import { getDashboard } from '@/api/client'
 import { PublicationsChart } from '@/components/charts/PublicationsChart'
 import { CitationsChart } from '@/components/charts/CitationsChart'
+import { QuartileChart } from '@/components/charts/QuartileChart'
 import { DownloadReport } from '@/components/common/DownloadReport'
 import * as XLSX from 'xlsx'
 
 export function FacultyProfile() {
   const { scopusId } = useParams<{ scopusId: string }>()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams() // Added setSearchParams
   const includeAiParam = searchParams.get('include_ai')
   // Default to true unless explicitly false
   const shouldIncludeAi = includeAiParam !== 'false'
@@ -20,21 +22,28 @@ export function FacultyProfile() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  // State for AI summary generation status
+  const [aiSummaryGenerating, setAiSummaryGenerating] = useState(false);
+
   useEffect(() => {
     if (!scopusId) return
 
-    const fetchData = async () => {
+    const fetchData = async (refresh: boolean = false) => {
       setLoading(true)
       setError('')
+      if (shouldIncludeAi) {
+        setAiSummaryGenerating(true); // Indicate AI summary is being generated
+      }
       
       try {
-        const response = await getDashboard(scopusId, shouldIncludeAi)
+        const response = await getDashboard(scopusId, shouldIncludeAi, refresh) // Pass refresh flag
         setData(response.data)
       } catch (err: any) {
         console.error('Error fetching faculty data:', err)
         setError(err.response?.data?.detail || 'Failed to load faculty data')
       } finally {
         setLoading(false)
+        setAiSummaryGenerating(false); // Reset AI summary generation status
       }
     }
 
@@ -109,7 +118,37 @@ export function FacultyProfile() {
     return { chartData, citationData }
   }, [data])
 
-  if (loading) {
+  // Handle Force Refresh
+  const handleRefresh = async () => {
+    if (!scopusId) return
+    setLoading(true)
+    setError('') // Clear previous errors
+    setAiSummaryGenerating(shouldIncludeAi); // Indicate AI summary is being generated if AI is enabled
+
+    try {
+      // Pass true for the refresh parameter
+      const response = await getDashboard(scopusId, shouldIncludeAi, true) 
+      setData(response.data)
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to refresh data')
+      console.error(err)
+    } finally {
+      setLoading(false)
+      setAiSummaryGenerating(false); // Reset AI summary generation status
+    }
+  }
+
+  // Handle AI Toggle
+  const handleAiToggle = (enabled: boolean) => {
+    if (enabled) {
+      searchParams.delete('include_ai');
+    } else {
+      searchParams.set('include_ai', 'false');
+    }
+    setSearchParams(searchParams);
+  };
+
+  if (loading && !data) { // Changed from !profile to !data
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
@@ -136,7 +175,7 @@ export function FacultyProfile() {
 
   if (!data) return null
 
-  const { author_info, stats, publications, score, ai_summary, subject_areas } = data
+  const { author_info, stats, publications, score, ai_summary, subject_areas, quartile_data } = data
 
   // Helper for Score Color
   const getScoreColor = (score: number) => {
@@ -164,6 +203,37 @@ export function FacultyProfile() {
                 Excel
             </button>
             <DownloadReport targetId="faculty-dashboard-container" fileName={`${author_info.name.replace(/\s+/g, '_')}_Report`} />
+
+            {/* AI Toggle & Refresh */}
+            <div className="flex items-center gap-3">
+              <button
+                onClick={handleRefresh}
+                className="p-2 text-gray-500 hover:text-primary-600 hover:bg-gray-100 rounded-lg transition-colors"
+                title="Force Refresh from Scopus"
+                disabled={loading || aiSummaryGenerating}
+              >
+                <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
+              </button>
+            
+              <div className="flex items-center gap-2 bg-gray-100 p-1 rounded-lg">
+                <button
+                  onClick={() => handleAiToggle(true)}
+                  className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${shouldIncludeAi ? 'bg-white text-primary-700 shadow' : 'text-gray-600 hover:bg-gray-200'}`}
+                  disabled={loading}
+                >
+                  <span className="flex items-center gap-1">
+                    <Zap className="w-4 h-4" /> AI On
+                  </span>
+                </button>
+                <button
+                  onClick={() => handleAiToggle(false)}
+                  className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${!shouldIncludeAi ? 'bg-white text-primary-700 shadow' : 'text-gray-600 hover:bg-gray-200'}`}
+                  disabled={loading}
+                >
+                  AI Off
+                </button>
+              </div>
+            </div>
         </div>
       </div>
 
@@ -266,26 +336,44 @@ export function FacultyProfile() {
 
           {/* Analytics Charts */}
           {(chartData.length > 0) && (
-            <div className="grid md:grid-cols-2 gap-8">
-                <div className="h-[350px]">
+            <div className="grid md:grid-cols-2 gap-6">
+                <div className="min-h-[400px]">
                     <PublicationsChart data={chartData} />
                 </div>
-                <div className="h-[350px]">
+                <div className="min-h-[400px]">
                      <CitationsChart data={citationData} title="Citations by Year (Published)" />
                 </div>
+                {quartile_data && (quartile_data.q1 > 0 || quartile_data.q2 > 0 || quartile_data.q3 > 0 || quartile_data.q4 > 0) && (
+                  <div className="min-h-[400px]">
+                    <QuartileChart
+                      q1={quartile_data.q1}
+                      q2={quartile_data.q2}
+                      q3={quartile_data.q3}
+                      q4={quartile_data.q4}
+                      title="Journal Quartile Distribution"
+                    />
+                  </div>
+                )}
             </div>
           )}
 
           {/* AI Summary */}
-          {ai_summary && (
+          {shouldIncludeAi && (ai_summary || aiSummaryGenerating) && (
             <div className="card p-6 border-l-4 border-accent-500 bg-white shadow-sm">
               <div className="flex items-center gap-2 mb-4">
                 <Award className="w-6 h-6 text-accent-600" />
                 <h2 className="text-xl font-bold text-gray-900">AI Faculty Profile Summary</h2>
                 <span className="ml-auto text-xs font-medium text-gray-500 bg-gray-100 px-2 py-1 rounded">Powered by Gemini 2.5</span>
+                {aiSummaryGenerating && (
+                  <Loader2 className="w-5 h-5 animate-spin text-primary-500 ml-2" />
+                )}
               </div>
               <div className="prose prose-sm max-w-none text-gray-700 leading-relaxed">
-                <ReactMarkdown>{ai_summary}</ReactMarkdown>
+                {aiSummaryGenerating ? (
+                  <p className="text-gray-500 italic">Generating AI summary...</p>
+                ) : (
+                  <ReactMarkdown>{ai_summary}</ReactMarkdown>
+                )}
               </div>
             </div>
           )}

@@ -168,21 +168,21 @@ class DepartmentService:
                 f.scopus_id,
                 f.name,
                 f.designation,
-                fm.h_index,
-                fm.total_citations,
-                fm.total_publications,
-                fm.autogenpub_score,
+                COALESCE(fm.h_index, 0) as h_index,
+                COALESCE(fm.total_citations, 0) as total_citations,
+                COALESCE(fm.total_publications, 0) as total_publications,
+                COALESCE(fm.autogenpub_score, 0) as autogenpub_score,
                 fm.autogenpub_grade,
-                fm.recent_publications,
-                fm.q1_count,
-                fm.q2_count,
-                fm.q3_count,
-                fm.q4_count,
-                ROW_NUMBER() OVER (ORDER BY {sort_column} DESC NULLS LAST) as rank
+                COALESCE(fm.recent_publications, 0) as recent_publications,
+                COALESCE(fm.q1_count, 0) as q1_count,
+                COALESCE(fm.q2_count, 0) as q2_count,
+                COALESCE(fm.q3_count, 0) as q3_count,
+                COALESCE(fm.q4_count, 0) as q4_count,
+                ROW_NUMBER() OVER (ORDER BY COALESCE({sort_column}, 0) DESC) as rank
             FROM faculty f
             LEFT JOIN faculty_metrics fm ON f.id = fm.faculty_id
             WHERE f.department = $1 AND f.is_active = TRUE
-            ORDER BY {sort_column} DESC NULLS LAST
+            ORDER BY COALESCE({sort_column}, 0) DESC
             LIMIT $2
         """
         

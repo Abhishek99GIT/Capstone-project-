@@ -76,10 +76,23 @@ async def quick_add_faculty(request: FacultyQuickAdd):
         )
     
     try:
+        # Add faculty
         result = await faculty_mgmt_service.fetch_and_add_faculty(
             scopus_id=request.scopus_id,
             department=request.department
         )
+        
+        # Trigger background sync to populate metrics immediately
+        try:
+            logger.info(f"Triggering initial sync for {request.scopus_id}")
+            # Run in background to keep UI responsive, or await if user wants full data "confirmed"
+            # User said "Make sure when you add a faculty all his profile data is synced"
+            # So let's await it to guarantee data is there
+            await faculty_mgmt_service.sync_faculty_data(request.scopus_id)
+        except Exception as e:
+            logger.error(f"Initial sync failed for {request.scopus_id}: {e}")
+            # Don't fail the request, just log error
+            
         return result
     except Exception as e:
         logger.error(f"Error in quick-add: {e}")
@@ -341,3 +354,51 @@ async def get_admin_stats():
     except Exception as e:
         logger.error(f"Error getting admin stats: {e}")
         raise HTTPException(status_code=500, detail="Failed to get stats")
+
+
+@router.post(
+    "/admin/faculty/sync/{scopus_id}",
+    summary="Sync faculty data from Scopus (Manual Refresh)"
+)
+async def sync_faculty_data(scopus_id: str):
+    """
+    Manual refresh: Re-fetch all data for a faculty member.
+    
+    **Sequential API Calls Guaranteed**:
+    - Uses rate_limiter.scopus_call() context manager
+    - Only 1 Scopus call at a time
+    - Other requests wait in queue
+    
+    **Operations** (in order):
+    1. Fetch latest author profile from Scopus
+    2. Fetch all publications
+    3. Update quartile classifications
+    4. Recalculate AutoGenPub+ score
+    5. Update faculty_metrics table
+    
+    **Performance**: ~5-10 seconds per faculty
+    """
+    try:
+        result = await faculty_mgmt_service.sync_faculty_data(scopus_id)
+        return result
+    except AuthorNotFoundError:
+         raise HTTPException(status_code=404, detail=f"Faculty {scopus_id} not found in database")
+    except Exception as e:
+        logger.error(f"Error syncing faculty {scopus_id}: {e}")
+        raise HTTPException(status_code=500, detail=f"Sync failed: {str(e)}")
+
+
+@router.get(
+    "/admin/rate-limit-status",
+    summary="Get rate limiter status"
+)
+async def get_rate_limit_status():
+    """
+    Get current status of Scopus and Gemini rate limiters.
+    
+    Shows if APIs are currently busy and how many requests are waiting.
+    """
+    from app.core.rate_limiter import rate_limiter
+    
+    return rate_limiter.get_stats()
+

@@ -39,7 +39,7 @@ export function PublicationsChart({ data, title = "Publications by Year" }: Publ
         <div className="h-[300px] w-full">
           {sortedData.length > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={sortedData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+              <BarChart data={sortedData} margin={{ top: 10, right: 30, left: 0, bottom: 20 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
                 <XAxis 
                   dataKey="year" 

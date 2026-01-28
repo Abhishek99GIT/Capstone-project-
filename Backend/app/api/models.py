@@ -135,6 +135,14 @@ class RecentActivityResponse(BaseModel):
     last_publication_date: Optional[str] = None
 
 
+class QuartileData(BaseModel):
+    """Quartile distribution for faculty publications"""
+    q1: int = 0
+    q2: int = 0
+    q3: int = 0
+    q4: int = 0
+
+
 class DashboardResponse(BaseModel):
     """Response for /dashboard endpoint (comprehensive)"""
     author_info: AuthorInfo
@@ -146,6 +154,7 @@ class DashboardResponse(BaseModel):
     ai_summary: Optional[str] = None
     warnings: List[str] = []
     processing_time_ms: Optional[int] = None
+    quartile_data: Optional[QuartileData] = None
 
 
 class MetricComparison(BaseModel):

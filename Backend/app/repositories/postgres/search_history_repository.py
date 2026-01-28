@@ -5,6 +5,7 @@ Search History Repository - Track user searches with deduplication
 from typing import List, Optional, Dict, Any
 from datetime import datetime, timedelta
 import logging
+import json
 from app.core import database as db
 
 logger = logging.getLogger(__name__)
@@ -92,7 +93,18 @@ class SearchHistoryRepository:
             """
             results = await db.fetch(query, limit)
         
-        return [dict(r) for r in results]
+        parsed_results = []
+        
+        for r in results:
+            item = dict(r)
+            if item.get('metadata') and isinstance(item['metadata'], str):
+                try:
+                    item['metadata'] = json.loads(item['metadata'])
+                except:
+                    item['metadata'] = {}
+            parsed_results.append(item)
+            
+        return parsed_results
     
     
     async def get_popular_searches(
