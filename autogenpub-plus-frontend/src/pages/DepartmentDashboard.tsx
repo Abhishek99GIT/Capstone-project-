@@ -93,7 +93,7 @@ export function DepartmentDashboard() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-fade-in">
       {/* Header */}
       <div className="flex items-center justify-between mb-8">
-        <Link to="/" className="inline-flex items-center gap-2 text-gray-600 hover:text-primary-600 transition-colors">
+        <Link to="/" className="inline-flex items-center gap-2 px-8 text-gray-600 hover:text-primary-600 transition-colors">
           <ArrowLeft className="w-4 h-4" />
           Back
         </Link>

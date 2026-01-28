@@ -71,16 +71,6 @@ Thumbs.db
 *.pdf
 
 # Tests
-tests/
-__tests__/
-test_*.py
-*_test.py
-*.test.js
-*.spec.js
-*.test.ts
-*.spec.ts
-*.test.tsx
-*.spec.tsx
 coverage/
 .coverage
 htmlcov/
