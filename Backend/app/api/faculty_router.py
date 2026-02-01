@@ -312,8 +312,10 @@ async def get_faculty_dashboard(
                 include_abstracts=include_abstracts
             )
             
-            # Save to DB in background (Sync)
-            asyncio.create_task(faculty_repo.save_complete_profile(profile))
+            # NOTE: Removed auto-save to DB to prevent unintended faculty additions.
+            # Faculty should ONLY be added via explicit "Add Faculty" button (quick_add_faculty).
+            # Profile viewing is now read-only (no database side effects).
+            # asyncio.create_task(faculty_repo.save_complete_profile(profile))
         
         # Generate AI summary
         ai_summary = None

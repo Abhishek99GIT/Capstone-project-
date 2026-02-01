@@ -191,4 +191,33 @@ export const getHealth = () =>
 export const getRateLimitStatus = (): Promise<{ data: SyncStatus }> =>
   api.get('/health/rate-limit-status')
 
+// ============================================================================
+// Activity Rankings APIs (Time-based Rankings)
+// ============================================================================
+
+/** Get faculty activity rankings by year/quarter */
+export const getActivityRankings = (
+  period: 'year' | 'quarter' = 'year',
+  year?: number,
+  quarter?: number,
+  department?: string,
+  limit: number = 20
+) => {
+  const params = new URLSearchParams({ period, limit: limit.toString() })
+  if (year) params.append('year', year.toString())
+  if (quarter) params.append('quarter', quarter.toString())
+  if (department) params.append('department', department.toUpperCase())
+  return api.get(`/rankings/activity?${params}`)
+}
+
+/** Get department activity comparison for a year */
+export const getDepartmentActivityComparison = (year?: number) => {
+  const params = year ? `?year=${year}` : ''
+  return api.get(`/departments/activity-comparison${params}`)
+}
+
+/** Get faculty publication timeline */
+export const getFacultyTimeline = (scopusId: string) =>
+  api.get(`/faculty/${scopusId}/timeline`)
+
 export default api

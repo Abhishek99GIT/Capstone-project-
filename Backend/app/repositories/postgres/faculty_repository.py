@@ -84,6 +84,49 @@ class FacultyRepository:
         
         return [dict(r) for r in results]
     
+    async def delete_faculty(self, scopus_id: str, soft_delete: bool = True):
+        """
+        Delete faculty member
+        
+        Args:
+            scopus_id: Faculty's Scopus ID
+            soft_delete: If True, sets is_active=False. If False, removes from DB.
+        """
+        try:
+            if soft_delete:
+                # Soft delete - just deactivate
+                query = """
+                    UPDATE faculty 
+                    SET is_active = FALSE
+                    WHERE scopus_id = $1
+                    RETURNING id
+                """
+                result = await db.fetchval(query, scopus_id)
+                if result:
+                    logger.info(f"Soft deleted faculty: {scopus_id}")
+                else:
+                    logger.warning(f"Faculty not found for soft delete: {scopus_id}")
+            else:
+                # Hard delete - remove from database (cascade will handle related records)
+                # First get faculty_id for related deletions
+                faculty = await self.get_faculty_by_scopus_id(scopus_id)
+                if faculty:
+                    faculty_id = faculty["id"]
+                    
+                    # Delete related records first
+                    await db.execute("DELETE FROM subject_areas WHERE faculty_id = $1", faculty_id)
+                    await db.execute("DELETE FROM faculty_publication_link WHERE faculty_id = $1", faculty_id)
+                    await db.execute("DELETE FROM faculty_metrics WHERE faculty_id = $1", faculty_id)
+                    
+                    # Finally delete faculty
+                    await db.execute("DELETE FROM faculty WHERE id = $1", faculty_id)
+                    logger.info(f"Hard deleted faculty: {scopus_id}")
+                else:
+                    logger.warning(f"Faculty not found for hard delete: {scopus_id}")
+        except Exception as e:
+            logger.error(f"Error deleting faculty {scopus_id}: {e}")
+            raise
+    
     async def save_complete_profile(self, profile_data: Dict[str, Any]):
         """
         Save complete faculty profile to database 

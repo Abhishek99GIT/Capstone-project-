@@ -79,7 +79,7 @@ export function Header() {
                className={linkClass('/dean-comparison')}
                title="Dean Comparison"
             >
-                <Trophy className="w-5 h-5 text-yellow-600" />
+                <Trophy className="w-5 h-5 text-white " />
                 <span className="hidden lg:inline">Dept Comp</span>
             </Link>
 
