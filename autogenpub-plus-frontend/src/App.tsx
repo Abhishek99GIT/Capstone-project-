@@ -11,7 +11,7 @@ const Home = lazy(() => import('@/pages/Home').then(module => ({ default: module
 const FacultyProfile = lazy(() => import('@/pages/FacultyProfile').then(module => ({ default: module.FacultyProfile })))
 const Compare = lazy(() => import('@/pages/Compare').then(module => ({ default: module.Compare })))
 const BatchReport = lazy(() => import('@/pages/BatchReport').then(module => ({ default: module.BatchReport })))
-const ScopusSearch = lazy(() => import('@/pages/ScopusSearch').then(module => ({ default: module.ScopusSearch })))
+
 const DepartmentDashboard = lazy(() => import('@/pages/DepartmentDashboard').then(module => ({ default: module.DepartmentDashboard })))
 const DeanComparison = lazy(() => import('@/pages/DeanComparison').then(module => ({ default: module.DeanComparison })))
 const AdminPanel = lazy(() => import('@/pages/AdminPanel').then(module => ({ default: module.AdminPanel })))
@@ -44,7 +44,7 @@ export default function App() {
               <Route path="/faculty/:scopusId" element={<FacultyProfile />} />
               <Route path="/compare" element={<Compare />} />
               <Route path="/batch" element={<BatchReport />} />
-              <Route path="/tools/scopus-search" element={<ScopusSearch />} />
+
               <Route path="/department/:deptCode" element={<DepartmentDashboard />} />
               <Route path="/dean-comparison" element={<DeanComparison />} />
               <Route path="/admin" element={<AdminPanel />} />

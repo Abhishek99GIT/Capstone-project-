@@ -1,8 +1,8 @@
 // src/pages/Home.tsx
 import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { Search, TrendingUp, Loader2, X, Clock, User, Building2, Users, FileSpreadsheet } from 'lucide-react'
-import { searchFaculty, getRecentSearches, clearSearchHistory } from '@/api/client'
+import { Search, TrendingUp, Loader2, X, Clock, User, Building2, Users, FileSpreadsheet, ChevronDown, Copy, CheckCircle2 } from 'lucide-react'
+import { getRecentSearches, clearSearchHistory, quickSearch } from '@/api/client'
 import { useDebounce } from '@/hooks/useDebounce'
 import type { SearchHistoryItem } from '@/types'
 
@@ -12,6 +12,16 @@ export function Home() {
   const [includeAi, setIncludeAi] = useState(true)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  
+  // Search Results State
+  const [results, setResults] = useState<any[]>([])
+  const [searched, setSearched] = useState(false)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+
+  // Advanced Options State
+  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [affiliation, setAffiliation] = useState('gitam')
+  const [includeHistorical, setIncludeHistorical] = useState(false)
   
   // Search History State
   const [recentSearches, setRecentSearches] = useState<SearchHistoryItem[]>([])
@@ -53,28 +63,25 @@ export function Home() {
 
     setLoading(true)
     setError('')
+    setResults([])
+    setSearched(false)
 
     const aiParam = includeAi ? '' : '?include_ai=false'
 
     try {
-      // Check if it's a Scopus ID (all digits, 10+ chars)
+      // Check if it's a Scopus ID (all digits, 10+ chars) — auto-navigate
       if (/^\d{10,}$/.test(query.trim())) {
         navigate(`/faculty/${query.trim()}${aiParam}`)
         return
       }
 
-      // Search by name
-      const response = await searchFaculty(query)
-      if (response.data && response.data.length > 0) {
-        if (response.data.length === 1) {
-          navigate(`/faculty/${response.data[0].scopus_id}${aiParam}`)
-        } else {
-          // For multiple results, navigate to first one
-          const firstResult = response.data[0]
-          navigate(`/faculty/${firstResult.scopus_id}${aiParam}`)
-        }
-      } else {
-        setError('No faculty found. Try a different name or Scopus ID.')
+      // Use quickSearch which returns multiple results from Scopus author search API
+      const response = await quickSearch(query, affiliation, includeHistorical)
+      const data = Array.isArray(response.data) ? response.data : (response.data.results || [])
+      setResults(data)
+      setSearched(true)
+      if (data.length === 0) {
+        setError(`No faculty found matching "${query}"${showAdvanced ? ` at "${affiliation}"` : ''}. Try a different name or Scopus ID.`)
       }
     } catch (err: any) {
       console.error('Search error:', err)
@@ -87,6 +94,14 @@ export function Home() {
   const clearSearch = () => {
     setQuery('')
     setError('')
+    setResults([])
+    setSearched(false)
+  }
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text)
+    setCopiedId(text)
+    setTimeout(() => setCopiedId(null), 2000)
   }
 
   return (
@@ -129,26 +144,80 @@ export function Home() {
                 </button>
               )}
               
-              {loading && (
+              {loading ? (
                 <Loader2 className="w-5 h-5 text-primary-500 animate-spin" />
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!query.trim()}
+                  className="px-4 py-1.5 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  Go
+                </button>
               )}
             </div>
           </div>
         </div>
         
-        {/* Options */}
-        <div className="mt-3 flex items-center gap-2 px-2">
-          <input 
-            type="checkbox" 
-            id="includeAi" 
-            checked={includeAi} 
-            onChange={(e) => setIncludeAi(e.target.checked)}
-            className="w-4 h-4 text-primary-600 rounded border-gray-300 focus:ring-primary-500"
-          />
-          <label htmlFor="includeAi" className="text-sm text-gray-600 select-none cursor-pointer">
-            Include AI Summary (May take longer)
-          </label>
+        {/* Options Row */}
+        <div className="mt-3 flex items-center justify-between px-2">
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <input 
+                type="checkbox" 
+                id="includeAi" 
+                checked={includeAi} 
+                onChange={(e) => setIncludeAi(e.target.checked)}
+                className="w-4 h-4 text-primary-600 rounded border-gray-300 focus:ring-primary-500"
+              />
+              <label htmlFor="includeAi" className="text-sm text-gray-600 select-none cursor-pointer">
+                Include AI Summary
+              </label>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowAdvanced(!showAdvanced)}
+            className="flex items-center gap-1 text-sm text-gray-500 hover:text-primary-600 transition-colors"
+          >
+            Advanced Options
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
+          </button>
         </div>
+
+        {/* Advanced Options (Affiliation filter) */}
+        {showAdvanced && (
+          <div className="mt-3 p-4 bg-gray-50 rounded-xl border border-gray-200 animate-fade-in">
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">Affiliation Keyword</label>
+            <input
+              type="text"
+              value={affiliation}
+              onChange={(e) => setAffiliation(e.target.value)}
+              placeholder="e.g. gitam, iit, mit"
+              className="w-full p-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 bg-white text-sm"
+            />
+            <p className="mt-1.5 text-xs text-gray-400">
+              Filter results by university or institution affiliation
+            </p>
+
+            <div className="mt-3 flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="includeHistorical"
+                checked={includeHistorical}
+                onChange={(e) => setIncludeHistorical(e.target.checked)}
+                className="w-4 h-4 text-primary-600 rounded border-gray-300 focus:ring-primary-500"
+              />
+              <label htmlFor="includeHistorical" className="text-sm text-gray-600 select-none cursor-pointer">
+                Include historical affiliations
+              </label>
+            </div>
+            <p className="mt-1 ml-6 text-xs text-gray-400">
+              Show authors who were previously affiliated but may have moved to another institution
+            </p>
+          </div>
+        )}
         
         {error && (
           <div className="mt-3 p-3 bg-error-50 text-error-600 rounded-lg text-sm flex items-center animate-shake">
@@ -156,6 +225,46 @@ export function Home() {
           </div>
         )}
       </form>
+
+      {/* Search Results */}
+      {searched && results.length > 0 && (
+        <div className="mb-10 animate-fade-in">
+          <h2 className="text-lg font-semibold text-gray-900 mb-4">Results ({results.length})</h2>
+          <div className="grid gap-4">
+            {results.map((r) => (
+              <div key={r.scopus_id} className="card p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white hover:shadow-md transition-shadow border border-gray-100 rounded-xl">
+                <div>
+                  <h3 className="font-bold text-gray-900 text-lg">{r.name}</h3>
+                  <div className="text-sm text-gray-600 mb-1">{r.affiliation}</div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-mono bg-blue-50 text-blue-700 px-2 py-0.5 rounded border border-blue-100">
+                      ID: {r.scopus_id}
+                    </span>
+                    {r.source && (
+                      <span className="text-xs text-gray-400 capitalize">• Source: {r.source}</span>
+                    )}
+                  </div>
+                </div>
+                <div className="shrink-0 flex gap-2 w-full sm:w-auto">
+                  <Link 
+                    to={`/faculty/${r.scopus_id}`}
+                    className="flex-1 sm:flex-none text-center px-4 py-2 border border-gray-200 rounded-lg hover:bg-gray-50 text-sm font-medium transition-colors"
+                  >
+                    View Profile
+                  </Link>
+                  <button
+                    onClick={() => copyToClipboard(r.scopus_id)}
+                    className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-primary-50 text-primary-700 rounded-lg hover:bg-primary-100 font-medium text-sm transition-colors"
+                  >
+                    {copiedId === r.scopus_id ? <CheckCircle2 className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                    {copiedId === r.scopus_id ? 'Copied' : 'Copy ID'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Recently Viewed Profiles Section */}
       {recentSearches.length > 0 && (
@@ -187,8 +296,8 @@ export function Home() {
         </div>
       )}
 
-      {/* Features Grid */}
-      <div className="grid sm:grid-cols-3 lg:grid-cols-6 gap-4">
+      {/* Features Grid — 5 cards now (Find ID removed) */}
+      <div className="grid sm:grid-cols-3 lg:grid-cols-5 gap-4">
         <div className="card p-6 text-center hover:shadow-lg transition-shadow border border-gray-100 bg-white rounded-xl">
           <div className="w-12 h-12 mx-auto mb-4 bg-primary-50 rounded-xl flex items-center justify-center">
             <Search className="w-6 h-6 text-primary-600" />
@@ -219,14 +328,6 @@ export function Home() {
           </div>
           <h3 className="font-semibold mb-2 text-gray-900">Batch Report</h3>
           <p className="text-sm text-gray-600">Bulk analysis & export</p>
-        </Link>
-
-        <Link to="/tools/scopus-search" className="card p-6 text-center hover:shadow-lg transition-shadow border border-gray-100 bg-white rounded-xl block">
-          <div className="w-12 h-12 mx-auto mb-4 bg-blue-50 rounded-xl flex items-center justify-center">
-            <Search className="w-6 h-6 text-blue-600" />
-          </div>
-          <h3 className="font-semibold mb-2 text-gray-900">Find ID</h3>
-          <p className="text-sm text-gray-600">Search Scopus database</p>
         </Link>
 
         <Link to="/department/CSE" className="card p-6 text-center hover:shadow-lg transition-shadow border border-gray-100 bg-white rounded-xl block">

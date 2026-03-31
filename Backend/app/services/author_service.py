@@ -303,9 +303,9 @@ class AuthorService:
         """Get processed profile by ID (alias)"""
         return await self.get_author_profile(scopus_id)
 
-    async def search_authors(self, name: str, affiliation: str = "gitam") -> List[Dict[str, Any]]:
+    async def search_authors(self, name: str, affiliation: str = "gitam", include_historical: bool = False) -> List[Dict[str, Any]]:
         """Search authors by name/affiliation and return raw list"""
-        return await self.author_repo.search_authors_raw(name, affiliation)
+        return await self.author_repo.search_authors_raw(name, affiliation, include_historical=include_historical)
 
     async def get_author_stats_quick(self, scopus_id: str) -> Dict[str, Any]:
         """

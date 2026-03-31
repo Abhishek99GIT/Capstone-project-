@@ -180,7 +180,7 @@ class ScopusAuthorRepository(BaseHTTPRepository):
             query = f'AUTHLAST({last_name}) AND AUTHFIRST({first_name}) AND AFFIL({affiliation})'
         else:
             # Single name - search both fields
-            query = f'AUTHLAST({name}) OR AUTHFIRST({name}) AND AFFIL({affiliation})'
+            query = f'(AUTHLAST({name}) OR AUTHFIRST({name})) AND AFFIL({affiliation})'
         
         # Use AUTHOR search endpoint, not publication search
         url = "https://api.elsevier.com/content/search/author"
@@ -229,20 +229,28 @@ class ScopusAuthorRepository(BaseHTTPRepository):
         self,
         name: str,
         affiliation: str = "gitam",
-        limit: int = 10
+        limit: int = 10,
+        include_historical: bool = False
     ) -> List[Dict[str, Any]]:
         """
-        Search for authors and return raw list of results
+        Search for authors and return raw list of results.
+        
+        Args:
+            name: Author name to search
+            affiliation: Affiliation keyword (default: "gitam")
+            limit: Max results from Scopus API
+            include_historical: If False, post-filter to only include authors
+                whose CURRENT affiliation matches the keyword. If True,
+                return all Scopus matches (includes historical affiliations).
         """
         # Parse name into first and last
         name_parts = name.strip().split()
         if len(name_parts) >= 2:
             last_name = name_parts[-1]
             first_name = " ".join(name_parts[:-1])
-            # Broaden search: OR condition for affiliation to catch variants
             query = f'AUTHLAST({last_name}) AND AUTHFIRST({first_name}) AND AFFIL({affiliation})'
         else:
-            query = f'AUTHLAST({name}) OR AUTHFIRST({name}) AND AFFIL({affiliation})'
+            query = f'(AUTHLAST({name}) OR AUTHFIRST({name})) AND AFFIL({affiliation})'
         
         url = "https://api.elsevier.com/content/search/author"
         params = {
@@ -278,6 +286,14 @@ class ScopusAuthorRepository(BaseHTTPRepository):
                         "affiliation": affil_name,
                         "source": "scopus"
                     })
+                
+                # Post-filter: only keep authors whose CURRENT affiliation matches
+                if not include_historical:
+                    affil_keyword = affiliation.lower()
+                    filtered = [r for r in results if affil_keyword in r["affiliation"].lower()]
+                    logger.info(f"Post-filter: {len(results)} → {len(filtered)} results (current affiliation only)")
+                    return filtered
+                
                 return results
             return []
         except Exception as e:

@@ -31,8 +31,8 @@ export const searchFaculty = async (name: string): Promise<{ data: SearchRespons
 }
 
 /** Quick search (auto-detect name vs Scopus ID) */
-export const quickSearch = async (query: string) =>
-  api.get(`/search/quick?q=${encodeURIComponent(query)}`)
+export const quickSearch = async (query: string, affiliation: string = 'gitam', includeHistorical: boolean = false) =>
+  api.get(`/search/quick?q=${encodeURIComponent(query)}&affiliation=${encodeURIComponent(affiliation)}&include_historical=${includeHistorical}`)
 
 // ============================================================================
 // Faculty APIs

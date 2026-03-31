@@ -1,5 +1,5 @@
 // src/components/layout/Header.tsx
-import { Brain, Users, Search, FileSpreadsheet, Building2, Settings, Trophy } from 'lucide-react'
+import { Brain, Users, FileSpreadsheet, Building2, Settings, Trophy } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 
 export function Header() {
@@ -38,15 +38,6 @@ export function Header() {
 
           {/* Navigation */}
           <nav className="flex items-center gap-1 sm:gap-2">
-            <Link
-              to="/tools/scopus-search"
-              className={linkClass('/tools/scopus-search')}
-              title="Find Scopus ID"
-            >
-              <Search className="w-5 h-5" />
-              <span className="hidden lg:inline">Find ID</span>
-            </Link>
-
             <Link
               to="/department/CSE"
               className={linkClass('/department')}
