@@ -243,6 +243,40 @@ export interface SyncStatus {
 }
 
 // ============================================================================
+// Activity Ranking Models
+// ============================================================================
+
+export interface ActivityRanking {
+  rank: number
+  scopus_id: string
+  name: string
+  department: string
+  publications_count: number
+  citations_count: number
+}
+
+export interface DepartmentActivity {
+  department: string
+  faculty_count: number
+  publications_this_year: number
+  avg_per_faculty: number
+  rank: number
+}
+
+export interface YearlyPublication {
+  year: number
+  count: number
+  citations: number
+}
+
+export interface FacultyTimeline {
+  scopus_id: string
+  yearly_breakdown: YearlyPublication[]
+  total_years: number
+  most_productive_year: number | null
+}
+
+// ============================================================================
 // Legacy Types (for backward compatibility)
 // ============================================================================
 

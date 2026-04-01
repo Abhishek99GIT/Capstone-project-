@@ -46,3 +46,11 @@ class Limits:
     
     MAX_PUBLICATIONS_FOR_ABSTRACT = 10  # Fetch abstracts for top N
     MAX_PUBLICATIONS_FOR_GEMINI = 50  # Send to Gemini
+
+
+# Department Configuration
+VALID_DEPARTMENTS = ['CSE', 'ECE', 'MECH']
+
+# Scopus Affiliation IDs for known institutions
+# Find more at: https://www.scopus.com/affil/profile.uri?afid=<ID>
+GITAM_AF_ID = "60071779"  # Gandhi Institute of Technology and Management (GITAM)

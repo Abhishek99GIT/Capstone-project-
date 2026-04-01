@@ -23,6 +23,7 @@ from app.api.health_router import router as health_router
 from app.api.department_router import router as department_router
 from app.api.history_router import router as history_router
 from app.api.admin_router import router as admin_router
+from app.api.activity_router import router as activity_router
 
 # Setup logging
 setup_logging()
@@ -155,6 +156,7 @@ app.include_router(faculty_router, prefix="/api/v1")
 app.include_router(department_router, prefix="/api/v1")
 app.include_router(history_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
+app.include_router(activity_router, prefix="/api/v1")
 
 
 # Root endpoint

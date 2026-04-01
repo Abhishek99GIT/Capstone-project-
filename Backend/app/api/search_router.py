@@ -145,22 +145,34 @@ async def compare_faculty(
 
 @router.get("/search/quick")
 async def search_quick(
-    q: str = Query(..., min_length=2, description="Quick search (name or Scopus ID)")
+    q: str = Query(..., min_length=2, description="Quick search (name or Scopus ID)"),
+    affiliation: str = Query("gitam", description="Affiliation keyword to filter by"),
+    include_historical: bool = Query(False, description="Include authors with historical (non-current) affiliations")
 ):
     """
     Quick search by name or Scopus ID (auto-detect)
     
-    Returns: List of authors from Scopus raw API
+    Args:
+        q: Search query (author name or Scopus ID)
+        affiliation: Affiliation keyword (default: gitam)
+        include_historical: If True, includes authors who were previously
+            affiliated but have since moved. If False (default), only returns
+            authors whose current affiliation matches.
+    
+    Returns: List of matching authors from Scopus
     """
     # Try as Scopus ID first (if all digits)
-    if q.isdigit() and len(q) >= 10:
+    # Scopus ID search: bypasses affiliation filter intentionally.
+    # IDs uniquely identify a single author — affiliation filtering is irrelevant.
+    q_clean = q.strip("'\" \t\n\r")
+    if q_clean.isdigit() and len(q_clean) >= 10:
         try:
-            profile = await author_service.get_author_profile(q)
+            profile = await author_service.get_author_profile(q_clean)
             return [profile["author_info"]]
         except:
             pass
     
-    # Search by name
-    results = await author_service.search_authors_raw(q, "gitam")
-    logger.info(f"Search returned {len(results)} results for query: {q}")
+    # Search by name with affiliation filter
+    results = await author_service.search_authors(q, affiliation, include_historical=include_historical)
+    logger.info(f"Search returned {len(results)} results for query: {q} (affiliation={affiliation}, historical={include_historical})")
     return results

@@ -31,8 +31,8 @@ export const searchFaculty = async (name: string): Promise<{ data: SearchRespons
 }
 
 /** Quick search (auto-detect name vs Scopus ID) */
-export const quickSearch = async (query: string) =>
-  api.get(`/search/quick?q=${encodeURIComponent(query)}`)
+export const quickSearch = async (query: string, affiliation: string = 'gitam', includeHistorical: boolean = false) =>
+  api.get(`/search/quick?q=${encodeURIComponent(query)}&affiliation=${encodeURIComponent(affiliation)}&include_historical=${includeHistorical}`)
 
 // ============================================================================
 // Faculty APIs
@@ -50,9 +50,7 @@ export const getDashboard = (id: string, includeAi: boolean = true, refresh: boo
 export const getBatchDetails = (ids: string[]) =>
   api.post('/faculty/batch/details', { scopus_ids: ids })
 
-/** Find authors by name and affiliation (Scopus search) */
-export const findAuthors = (name: string, affiliation: string = 'gitam') =>
-  api.get(`/faculty/search?name=${encodeURIComponent(name)}&affiliation=${encodeURIComponent(affiliation)}`)
+
 
 // ============================================================================
 // Compare APIs
@@ -190,5 +188,34 @@ export const getHealth = () =>
 /** Get rate limiter status */
 export const getRateLimitStatus = (): Promise<{ data: SyncStatus }> =>
   api.get('/health/rate-limit-status')
+
+// ============================================================================
+// Activity Rankings APIs (Time-based Rankings)
+// ============================================================================
+
+/** Get faculty activity rankings by year/quarter */
+export const getActivityRankings = (
+  period: 'year' | 'quarter' = 'year',
+  year?: number,
+  quarter?: number,
+  department?: string,
+  limit: number = 20
+) => {
+  const params = new URLSearchParams({ period, limit: limit.toString() })
+  if (year) params.append('year', year.toString())
+  if (quarter) params.append('quarter', quarter.toString())
+  if (department) params.append('department', department.toUpperCase())
+  return api.get(`/rankings/activity?${params}`)
+}
+
+/** Get department activity comparison for a year */
+export const getDepartmentActivityComparison = (year?: number) => {
+  const params = year ? `?year=${year}` : ''
+  return api.get(`/departments/activity-comparison${params}`)
+}
+
+/** Get faculty publication timeline */
+export const getFacultyTimeline = (scopusId: string) =>
+  api.get(`/faculty/${scopusId}/timeline`)
 
 export default api
