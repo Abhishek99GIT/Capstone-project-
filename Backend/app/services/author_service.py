@@ -11,6 +11,7 @@ from app.repositories.scopus.author_repository import ScopusAuthorRepository
 from app.repositories.scopus.search_repository import ScopusSearchRepository
 from app.repositories.scopus.abstract_repository import ScopusAbstractRepository
 from app.services.scoring_service import ScoringService
+from app.services.quartile_service import QuartileService
 from app.core.logging_config import get_logger
 from app.core.exceptions import AuthorNotFoundError
 
@@ -28,12 +29,14 @@ class AuthorService:
         author_repo: Optional[ScopusAuthorRepository] = None,
         search_repo: Optional[ScopusSearchRepository] = None,
         abstract_repo: Optional[ScopusAbstractRepository] = None,
-        scoring_service: Optional[ScoringService] = None
+        scoring_service: Optional[ScoringService] = None,
+        quartile_service: Optional[QuartileService] = None
     ):
         self.author_repo = author_repo or ScopusAuthorRepository()
         self.search_repo = search_repo or ScopusSearchRepository()
         self.abstract_repo = abstract_repo or ScopusAbstractRepository()
         self.scoring_service = scoring_service or ScoringService()
+        self.quartile_service = quartile_service or QuartileService()
     
     async def get_author_profile(
         self,
@@ -182,6 +185,38 @@ class AuthorService:
             total_coauthors=stats["coauthor_count"]
         )
         
+        # Aggregate Quartile Data for frontend charts
+        quartile_counts = {"q1": 0, "q2": 0, "q3": 0, "q4": 0, "unknown": 0}
+        
+        # Create a set of unique ISSNs to optimize lookups
+        issns = set()
+        for pub in processed_pubs:
+            if pub.get("issn"): issns.add(pub["issn"])
+            if pub.get("e_issn"): issns.add(pub["e_issn"])
+            
+        # Fetch quartiles for all unique ISSNs concurrently
+        # (Though QuartileService might do its own caching/throttling)
+        # For simplicity and given Scopus limits, we'll do them sequentially or in small batches if needed
+        # but for now, simple loop is safer for their API keys.
+        issn_to_quartile = {}
+        for issn in issns:
+            q = await self.quartile_service.get_quartile(issn)
+            if q:
+                issn_to_quartile[issn] = q.upper()
+
+        # Map quartiles back to publications and count them
+        for pub in processed_pubs:
+            q = issn_to_quartile.get(pub.get("issn")) or issn_to_quartile.get(pub.get("e_issn"))
+            if q:
+                pub["quartile"] = q
+                key = q.lower()
+                if key in quartile_counts:
+                    quartile_counts[key] += 1
+                else:
+                    quartile_counts["unknown"] += 1
+            else:
+                quartile_counts["unknown"] += 1
+        
         # Build complete profile
         profile_data = {
             "author_info": author_info,
@@ -189,6 +224,7 @@ class AuthorService:
             "subject_areas": subject_areas,
             "publications": processed_pubs,
             "score": score_data,
+            "quartile_data": quartile_counts,
             "metadata": {
                 "fetched_at": datetime.now().isoformat(),
                 "publication_count": len(processed_pubs),
@@ -411,6 +447,9 @@ class AuthorService:
                 "journal": pub.get("prism:publicationName", "N/A"),
                 "citations": int(pub.get("citedby-count", 0) or 0),
                 "doi": pub.get("prism:doi", None),
+                "issn": pub.get("prism:issn", None),
+                "e_issn": pub.get("prism:eIssn", None),
+                "quartile": None, # Will be filled if available
                 "abstract": None  # Will be filled if include_abstracts=True
             }
             

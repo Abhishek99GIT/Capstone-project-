@@ -36,44 +36,100 @@ class ActivityService:
             Dict with rankings and metadata
         """
         current_year = year or datetime.now().year
-        
-        # Build date filter based on period
+
+        # Build parameterized query dynamically
+        # Base params: always have current_year and limit
+        # Department is optional — added as an extra param if present
+        if department:
+            dept_clause = "AND f.department = $2"
+            limit_placeholder = "$3"
+            base_params: list = [current_year, department, limit]
+        else:
+            dept_clause = ""
+            limit_placeholder = "$2"
+            base_params = [current_year, limit]
+
+        # Quarter period: filter by both year and month range using parameterized values
         if period == 'quarter' and quarter:
-            # Calculate quarter date range
             quarter_start_month = (quarter - 1) * 3 + 1
             quarter_end_month = quarter * 3
-            date_filter = f"""
-                AND EXTRACT(YEAR FROM p.publication_date) = {current_year}
-                AND EXTRACT(MONTH FROM p.publication_date) >= {quarter_start_month}
-                AND EXTRACT(MONTH FROM p.publication_date) <= {quarter_end_month}
-            """
+
+            if department:
+                # params: $1=year, $2=department, $3=q_start, $4=q_end, $5=limit
+                query = f"""
+                    SELECT
+                        f.scopus_id,
+                        f.name,
+                        f.department,
+                        COUNT(p.id) as publications_count,
+                        COALESCE(SUM(p.citations), 0) as citations_count,
+                        ROW_NUMBER() OVER (
+                            ORDER BY COUNT(p.id) DESC, COALESCE(SUM(p.citations), 0) DESC
+                        ) as rank
+                    FROM faculty f
+                    LEFT JOIN faculty_publications fp ON f.id = fp.faculty_id
+                    LEFT JOIN publications p ON fp.publication_id = p.id
+                        AND EXTRACT(YEAR FROM p.publication_date) = $1
+                        AND EXTRACT(MONTH FROM p.publication_date) >= $3
+                        AND EXTRACT(MONTH FROM p.publication_date) <= $4
+                    WHERE f.is_active = TRUE AND f.department = $2
+                    GROUP BY f.scopus_id, f.name, f.department
+                    HAVING COUNT(p.id) > 0
+                    ORDER BY publications_count DESC, citations_count DESC
+                    LIMIT $5
+                """
+                params = [current_year, department, quarter_start_month, quarter_end_month, limit]
+            else:
+                # params: $1=year, $2=q_start, $3=q_end, $4=limit
+                query = """
+                    SELECT
+                        f.scopus_id,
+                        f.name,
+                        f.department,
+                        COUNT(p.id) as publications_count,
+                        COALESCE(SUM(p.citations), 0) as citations_count,
+                        ROW_NUMBER() OVER (
+                            ORDER BY COUNT(p.id) DESC, COALESCE(SUM(p.citations), 0) DESC
+                        ) as rank
+                    FROM faculty f
+                    LEFT JOIN faculty_publications fp ON f.id = fp.faculty_id
+                    LEFT JOIN publications p ON fp.publication_id = p.id
+                        AND EXTRACT(YEAR FROM p.publication_date) = $1
+                        AND EXTRACT(MONTH FROM p.publication_date) >= $2
+                        AND EXTRACT(MONTH FROM p.publication_date) <= $3
+                    WHERE f.is_active = TRUE
+                    GROUP BY f.scopus_id, f.name, f.department
+                    HAVING COUNT(p.id) > 0
+                    ORDER BY publications_count DESC, citations_count DESC
+                    LIMIT $4
+                """
+                params = [current_year, quarter_start_month, quarter_end_month, limit]
         else:
-            # Year filter (use publication_year for better data availability)
-            date_filter = f"AND p.publication_year = {current_year}"
-        
-        # Department filter
-        dept_filter = f"AND f.department = '{department}'" if department else ""
-        
-        query = f"""
-            SELECT 
-                f.scopus_id,
-                f.name,
-                f.department,
-                COUNT(p.id) as publications_count,
-                COALESCE(SUM(p.citations), 0) as citations_count,
-                ROW_NUMBER() OVER (ORDER BY COUNT(p.id) DESC, SUM(p.citations) DESC) as rank
-            FROM faculty f
-            LEFT JOIN faculty_publications fp ON f.id = fp.faculty_id
-            LEFT JOIN publications p ON fp.publication_id = p.id {date_filter}
-            WHERE f.is_active = TRUE {dept_filter}
-            GROUP BY f.scopus_id, f.name, f.department
-            HAVING COUNT(p.id) > 0
-            ORDER BY publications_count DESC, citations_count DESC
-            LIMIT $1
-        """
-        
+            # Year period
+            query = f"""
+                SELECT
+                    f.scopus_id,
+                    f.name,
+                    f.department,
+                    COUNT(p.id) as publications_count,
+                    COALESCE(SUM(p.citations), 0) as citations_count,
+                    ROW_NUMBER() OVER (
+                        ORDER BY COUNT(p.id) DESC, COALESCE(SUM(p.citations), 0) DESC
+                    ) as rank
+                FROM faculty f
+                LEFT JOIN faculty_publications fp ON f.id = fp.faculty_id
+                LEFT JOIN publications p ON fp.publication_id = p.id
+                    AND p.publication_year = $1
+                WHERE f.is_active = TRUE {dept_clause}
+                GROUP BY f.scopus_id, f.name, f.department
+                HAVING COUNT(p.id) > 0
+                ORDER BY publications_count DESC, citations_count DESC
+                LIMIT {limit_placeholder}
+            """
+            params = base_params
+
         try:
-            results = await db.fetch(query, limit)
+            results = await db.fetch(query, *params)
             rankings = [
                 {
                     "rank": int(r['rank']),
@@ -114,26 +170,27 @@ class ActivityService:
         """
         current_year = year or datetime.now().year
         
-        query = f"""
-            SELECT 
+        # Fully parameterized — year as $1
+        query = """
+            SELECT
                 f.department,
                 COUNT(DISTINCT f.id) as faculty_count,
                 COUNT(p.id) as publications_this_year,
                 ROUND(
-                    COUNT(p.id)::DECIMAL / NULLIF(COUNT(DISTINCT f.id), 0), 
+                    COUNT(p.id)::DECIMAL / NULLIF(COUNT(DISTINCT f.id), 0),
                     2
                 ) as avg_per_faculty
             FROM faculty f
             LEFT JOIN faculty_publications fp ON f.id = fp.faculty_id
-            LEFT JOIN publications p ON fp.publication_id = p.id 
-                AND p.publication_year = {current_year}
+            LEFT JOIN publications p ON fp.publication_id = p.id
+                AND p.publication_year = $1
             WHERE f.is_active = TRUE
             GROUP BY f.department
             ORDER BY publications_this_year DESC
         """
         
         try:
-            results = await db.fetch(query)
+            results = await db.fetch(query, current_year)
             departments = []
             
             for idx, r in enumerate(results, 1):
@@ -168,15 +225,16 @@ class ActivityService:
         Returns:
             Dict with yearly publication breakdown
         """
+        # Already fully parameterized — no changes needed
         query = """
-            SELECT 
+            SELECT
                 p.publication_year as year,
                 COUNT(p.id) as count,
                 COALESCE(SUM(p.citations), 0) as citations
             FROM faculty f
             JOIN faculty_publications fp ON f.id = fp.faculty_id
             JOIN publications p ON fp.publication_id = p.id
-            WHERE f.scopus_id = $1 
+            WHERE f.scopus_id = $1
                 AND p.publication_year IS NOT NULL
             GROUP BY p.publication_year
             ORDER BY p.publication_year DESC

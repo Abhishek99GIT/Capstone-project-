@@ -52,3 +52,38 @@ Built with a high-performance, asynchronous architecture focused on massive data
 <p align="center">
   <i>Developed for the 7th Semester Capstone Project • GITAM University</i>
 </p>
+
+---
+
+## ?? Setup & Quick Start
+
+### Prerequisites
+- Python 3.11+ and Node.js 18+
+- PostgreSQL running on `localhost:5432`
+- Scopus API key and Gemini API key
+
+### 1. Database Setup (first time only)
+```powershell
+psql -U postgres -c "CREATE DATABASE autogenpub_db;"
+psql -U postgres -d autogenpub_db -f Backend/database/schema.sql
+cd Backend && python populate_faculty.py
+```
+
+### 2. Backend
+```powershell
+cd Backend
+python -m venv venv_backend
+.\venv_backend\Scripts\Activate
+pip install -r requirements.txt
+pip install pydantic-settings httpx asyncpg
+uvicorn app.main:app --host localhost --port 8000 --reload
+```
+
+### 3. Frontend (new terminal)
+```powershell
+cd autogenpub-plus-frontend && npm install && npm run dev
+```
+
+- **Backend API**: http://localhost:8000
+- **API Docs**: http://localhost:8000/docs
+- **Frontend**: http://localhost:5173

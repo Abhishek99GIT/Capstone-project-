@@ -364,7 +364,16 @@ async def get_faculty_dashboard(
             logger.warning(f"Could not fetch quartile data from DB: {e}")
             
         # Fallback: Calculate from profile publications if DB data missing
-        if not quartile_data and profile.get("publications"):
+        # New: API profile output now includes quartile_data directly via the AuthorService
+        quartile_data_from_profile = profile.pop("quartile_data", None)
+        if not quartile_data and quartile_data_from_profile:
+            quartile_data = QuartileData(
+                q1=quartile_data_from_profile.get("q1", 0),
+                q2=quartile_data_from_profile.get("q2", 0),
+                q3=quartile_data_from_profile.get("q3", 0),
+                q4=quartile_data_from_profile.get("q4", 0),
+            )
+        elif not quartile_data and profile.get("publications"):
             q1 = q2 = q3 = q4 = 0
             for pub in profile["publications"]:
                 q = pub.get("quartile")

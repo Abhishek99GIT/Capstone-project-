@@ -50,9 +50,7 @@ export const getDashboard = (id: string, includeAi: boolean = true, refresh: boo
 export const getBatchDetails = (ids: string[]) =>
   api.post('/faculty/batch/details', { scopus_ids: ids })
 
-/** Find authors by name and affiliation (Scopus search) */
-export const findAuthors = (name: string, affiliation: string = 'gitam') =>
-  api.get(`/faculty/search?name=${encodeURIComponent(name)}&affiliation=${encodeURIComponent(affiliation)}`)
+
 
 // ============================================================================
 // Compare APIs

@@ -243,14 +243,22 @@ class ScopusAuthorRepository(BaseHTTPRepository):
                 whose CURRENT affiliation matches the keyword. If True,
                 return all Scopus matches (includes historical affiliations).
         """
-        # Parse name into first and last
+        from app.core.constants import GITAM_AF_ID
+
         name_parts = name.strip().split()
+        affil_lower = affiliation.lower()
+
+        # NOTE: AF-ID provides exact matching but requires a verified Scopus AF-ID.
+        # GITAM_AF_ID must be confirmed at https://www.scopus.com before enabling.
+        # For now, using AFFIL text search + post-filter for safety.
+        affil_clause = f"AFFIL({affiliation})"
+
         if len(name_parts) >= 2:
             last_name = name_parts[-1]
             first_name = " ".join(name_parts[:-1])
-            query = f'AUTHLAST({last_name}) AND AUTHFIRST({first_name}) AND AFFIL({affiliation})'
+            query = f'AUTHLAST({last_name}) AND AUTHFIRST({first_name}) AND {affil_clause}'
         else:
-            query = f'(AUTHLAST({name}) OR AUTHFIRST({name})) AND AFFIL({affiliation})'
+            query = f'(AUTHLAST({name}) OR AUTHFIRST({name})) AND {affil_clause}'
         
         url = "https://api.elsevier.com/content/search/author"
         params = {
@@ -291,7 +299,7 @@ class ScopusAuthorRepository(BaseHTTPRepository):
                 if not include_historical:
                     affil_keyword = affiliation.lower()
                     filtered = [r for r in results if affil_keyword in r["affiliation"].lower()]
-                    logger.info(f"Post-filter: {len(results)} → {len(filtered)} results (current affiliation only)")
+                    logger.info(f"Post-filter: {len(results)} -> {len(filtered)} results (current affiliation only)")
                     return filtered
                 
                 return results

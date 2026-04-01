@@ -162,9 +162,12 @@ async def search_quick(
     Returns: List of matching authors from Scopus
     """
     # Try as Scopus ID first (if all digits)
-    if q.isdigit() and len(q) >= 10:
+    # Scopus ID search: bypasses affiliation filter intentionally.
+    # IDs uniquely identify a single author — affiliation filtering is irrelevant.
+    q_clean = q.strip("'\" \t\n\r")
+    if q_clean.isdigit() and len(q_clean) >= 10:
         try:
-            profile = await author_service.get_author_profile(q)
+            profile = await author_service.get_author_profile(q_clean)
             return [profile["author_info"]]
         except:
             pass

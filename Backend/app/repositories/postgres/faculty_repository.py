@@ -115,7 +115,7 @@ class FacultyRepository:
                     
                     # Delete related records first
                     await db.execute("DELETE FROM subject_areas WHERE faculty_id = $1", faculty_id)
-                    await db.execute("DELETE FROM faculty_publication_link WHERE faculty_id = $1", faculty_id)
+                    await db.execute("DELETE FROM faculty_publications WHERE faculty_id = $1", faculty_id)
                     await db.execute("DELETE FROM faculty_metrics WHERE faculty_id = $1", faculty_id)
                     
                     # Finally delete faculty

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query, Path, HTTPException
 from typing import Optional, List
 from pydantic import BaseModel
 from app.services.activity_service import ActivityService
+from app.core.constants import VALID_DEPARTMENTS
 import logging
 
 logger = logging.getLogger(__name__)
@@ -113,11 +114,10 @@ async def get_activity_rankings(
     
     # Validate department
     if department:
-        valid_depts = ['CSE', 'ECE', 'MECH']
-        if department.upper() not in valid_depts:
+        if department.upper() not in VALID_DEPARTMENTS:
             raise HTTPException(
                 status_code=400,
-                detail=f"Invalid department. Must be one of: {', '.join(valid_depts)}"
+                detail=f"Invalid department. Must be one of: {', '.join(VALID_DEPARTMENTS)}"
             )
         department = department.upper()
     
